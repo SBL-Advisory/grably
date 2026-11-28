@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using Grably.Core.Geometry;
 using Grably.Platform.Display;
 using Grably.Platform.Recording;
+using Microsoft.Extensions.Logging;
 using Wpf.Ui.Controls;
 using Button = Wpf.Ui.Controls.Button;
 using TextBlock = System.Windows.Controls.TextBlock;
@@ -110,11 +111,26 @@ internal sealed class RegionFrameWindow : Window
 }
 
 /// <summary>What the user chose in the pre-record bar.</summary>
-internal sealed record PreRecordChoice(bool SystemAudio, bool Microphone, int FrameRate, bool Effects = false, bool Camera = false);
+/// <param name="MicrophoneId">The microphone picked in the bar, or null for the Windows default.</param>
+/// <param name="CameraId">The camera picked in the bar, or null for the first camera found.</param>
+/// <param name="MicrophoneFailed">The Microphone switch is off because the microphone could not be opened, not by choice.</param>
+/// <param name="CameraFailed">The Camera switch is off because the camera could not be started, not by choice.</param>
+/// <param name="KeepLocalCopy">Going live: also save the stream as a recording.</param>
+internal sealed record PreRecordChoice(
+    bool SystemAudio, bool Microphone, int FrameRate, bool Effects = false, bool Camera = false,
+    string? MicrophoneId = null, string? CameraId = null, bool MicrophoneFailed = false, bool CameraFailed = false,
+    bool KeepLocalCopy = true);
 
-/// <summary>The bar shown before recording starts: sound sources (with a live microphone level), frame rate, Record.</summary>
+/// <summary>
+/// The bar shown before recording starts: sound sources (with a live microphone level), effects, camera, frame rate,
+/// Record. The microphone and camera each have a menu to pick the device; a device that fails turns its switch off
+/// and says why in the switch's label and tooltip.
+/// </summary>
 internal sealed class PreRecordWindow
 {
+    private const string MicrophoneTip = "Record your voice";
+    private const string CameraTip = "Show your camera in a bubble you can move";
+
     private readonly Window _window;
     private readonly TaskCompletionSource<PreRecordChoice?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly ToggleSwitch _system;
@@ -123,30 +139,57 @@ internal sealed class PreRecordWindow
     private readonly ToggleSwitch _camera;
     private readonly ProgressBar _level = new() { Width = 56, Height = 4, Maximum = 1, Margin = new Thickness(6, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly ComboBox _fps = new() { Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
-    private readonly string? _microphoneId;
+    private readonly ToggleSwitch? _keepLocalCopy;
+    private readonly ILogger? _logger;
+    private string? _microphoneId;
+    private string? _cameraId;
+    private bool _microphoneFailed;
+    private bool _cameraFailed;
     private MicrophoneLevelMeter? _meter;
 
-    public PreRecordWindow(PixelRect area, PixelRect workArea, PreRecordChoice defaults, string? microphoneId)
+    /// <param name="live">Going live instead of recording: the frame rate comes from the stream quality, a switch
+    /// says whether to also save a recording, and the button reads Go live.</param>
+    public PreRecordWindow(PixelRect area, PixelRect workArea, PreRecordChoice defaults, ILogger? logger = null, bool live = false)
     {
-        _microphoneId = microphoneId;
-        _window = RecordingChrome.Panel("Grably: ready to record");
-        _system = new ToggleSwitch { Content = "PC sound", IsChecked = defaults.SystemAudio, Margin = new Thickness(0, 0, 16, 0) };
-        _microphone = new ToggleSwitch { Content = "Microphone", IsChecked = defaults.Microphone };
+        _logger = logger;
+        _microphoneId = defaults.MicrophoneId;
+        _cameraId = defaults.CameraId;
+        _window = RecordingChrome.Panel(live ? "Grably: ready to go live" : "Grably: ready to record");
+        if (live)
+        {
+            _keepLocalCopy = new ToggleSwitch
+            {
+                Content = "Save a recording",
+                IsChecked = defaults.KeepLocalCopy,
+                Margin = new Thickness(0, 0, 16, 0),
+                ToolTip = "Also keep the stream in your library",
+            };
+        }
+        _system = new ToggleSwitch { Content = "PC sound", IsChecked = defaults.SystemAudio, Margin = new Thickness(0, 0, 16, 0), ToolTip = "Record what the PC plays, such as the other people in a call" };
+        _microphone = new ToggleSwitch { Content = "Microphone", IsChecked = defaults.Microphone, ToolTip = MicrophoneTip };
         _effects = new ToggleSwitch { Content = "Effects", IsChecked = defaults.Effects, Margin = new Thickness(0, 0, 16, 0), ToolTip = "Pointer highlight, clicks and keys (choose which in Settings)" };
-        _camera = new ToggleSwitch { Content = "Camera", IsChecked = defaults.Camera, Margin = new Thickness(0, 0, 16, 0) };
+        _camera = new ToggleSwitch { Content = "Camera", IsChecked = defaults.Camera, ToolTip = CameraTip };
         foreach (var rate in new[] { 15, 30, 60 })
         {
             _fps.Items.Add(new ComboBoxItem { Content = $"{rate} fps", Tag = rate, IsSelected = rate == defaults.FrameRate });
         }
 
-        var record = RecordingChrome.IconButton(SymbolRegular.RecordStop24, "Start recording (Enter)", ControlAppearance.Primary);
-        record.Content = "Record";
+        var microphones = DeviceMenuButton("Choose the microphone");
+        microphones.Click += (_, _) => OpenMenu(microphones, MicrophoneItems(), ChooseMicrophone);
+        var cameras = DeviceMenuButton("Choose the camera");
+        cameras.Click += async (_, _) => OpenMenu(cameras, await CameraItemsAsync(), ChooseCamera);
+        cameras.Margin = new Thickness(4, 0, 12, 0);
+
+        var record = live
+            ? RecordingChrome.IconButton(SymbolRegular.Live24, "Start streaming after the countdown (Enter)", ControlAppearance.Primary)
+            : RecordingChrome.IconButton(SymbolRegular.RecordStop24, "Start recording (Enter)", ControlAppearance.Primary);
+        record.Content = live ? "Go live" : "Record";
         record.Click += (_, _) => Finish(true);
         var cancel = RecordingChrome.IconButton(SymbolRegular.DismissCircle24, "Cancel (Esc)");
         cancel.Click += (_, _) => Finish(false);
 
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var element in new UIElement[] { _system, _microphone, _level, _effects, _camera, _fps, record, cancel })
+        foreach (var element in new UIElement[] { _system, _microphone, microphones, _level, _effects, _camera, cameras, (UIElement?)_keepLocalCopy ?? _fps, record, cancel })
         {
             row.Children.Add(element);
         }
@@ -155,7 +198,13 @@ internal sealed class PreRecordWindow
         RecordingChrome.Prepare(_window, (w, h) => RecordingChrome.Beside(area, workArea, w, h));
         _microphone.Checked += (_, _) => StartMeter();
         _microphone.Unchecked += (_, _) => StopMeter();
-        _camera.Checked += (_, _) => CameraChanged?.Invoke(this, true);
+        _camera.Checked += (_, _) =>
+        {
+            _cameraFailed = false;
+            _camera.Content = "Camera";
+            _camera.ToolTip = CameraTip;
+            CameraChanged?.Invoke(this, true);
+        };
         _camera.Unchecked += (_, _) => CameraChanged?.Invoke(this, false);
         _window.KeyDown += (_, e) =>
         {
@@ -175,8 +224,30 @@ internal sealed class PreRecordWindow
     /// <summary>The Camera switch changed: the camera opens now, so its bubble can be placed before recording.</summary>
     public event EventHandler<bool>? CameraChanged;
 
+    /// <summary>Another camera was picked (null for the first camera found); a camera already open must be reopened.</summary>
+    public event EventHandler<string?>? CameraDeviceChanged;
+
+    /// <summary>The camera currently picked, or null for the first camera found.</summary>
+    public string? CameraId => _cameraId;
+
     /// <summary>The window itself (UI snapshots).</summary>
     internal Window Window => _window;
+
+    /// <summary>The camera could not be started: the switch goes off and says why. Not saved as the user's choice.</summary>
+    public void CameraFailed(string reason)
+    {
+        _cameraFailed = true;
+        _camera.IsChecked = false;
+        _camera.Content = "Camera unavailable";
+        _camera.ToolTip = reason;
+    }
+
+    /// <summary>Snapshots: both devices as they look after failing.</summary>
+    internal void ShowFailuresForSnapshot()
+    {
+        ShowMicrophoneFailure(new UnauthorizedAccessException());
+        CameraFailed("The camera could not be started. Another app may be using it in a way that cannot be shared, or its driver failed.");
+    }
 
     /// <summary>Closes the bar as if Cancel was chosen (the recording flow is being abandoned).</summary>
     public void Cancel()
@@ -209,17 +280,105 @@ internal sealed class PreRecordWindow
             _microphone.IsChecked == true,
             (_fps.SelectedItem as ComboBoxItem)?.Tag as int? ?? 30,
             _effects.IsChecked == true,
-            _camera.IsChecked == true);
+            _camera.IsChecked == true,
+            _microphoneId,
+            _cameraId,
+            _microphoneFailed,
+            _cameraFailed,
+            _keepLocalCopy?.IsChecked ?? true);
         _result.TrySetResult(record ? choice : null);
         _window.Close();
+    }
+
+    private static Button DeviceMenuButton(string tip)
+    {
+        var button = RecordingChrome.IconButton(SymbolRegular.ChevronDown16, tip);
+        button.Padding = new Thickness(4);
+        button.Margin = new Thickness(4, 0, 0, 0);
+        return button;
+    }
+
+    /// <summary>Shows a menu of devices under the button, with the current one ticked.</summary>
+    private static void OpenMenu(Button button, IReadOnlyList<(string? Id, string Name, bool Current)> items, Action<string?> choose)
+    {
+        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var (id, name, current) in items)
+        {
+            var item = new System.Windows.Controls.MenuItem { Header = name, IsCheckable = true, IsChecked = current };
+            item.Click += (_, _) => choose(id);
+            menu.Items.Add(item);
+        }
+
+        menu.IsOpen = true;
+    }
+
+    private List<(string? Id, string Name, bool Current)> MicrophoneItems()
+    {
+        var items = new List<(string?, string, bool)> { (null, "Windows default", _microphoneId is null) };
+        items.AddRange(AudioDevices.Microphones().Select(d => ((string?)d.Id, d.Name, d.Id == _microphoneId)));
+        return items;
+    }
+
+    private async Task<List<(string? Id, string Name, bool Current)>> CameraItemsAsync()
+    {
+        var items = new List<(string?, string, bool)> { (null, "First camera found", _cameraId is null) };
+        try
+        {
+            items.AddRange((await WebcamSource.ListAsync()).Select(d => ((string?)d.Id, d.Name, d.Id == _cameraId)));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _logger?.LogWarning(ex, "The cameras could not be listed");
+        }
+
+        return items;
+    }
+
+    private void ChooseMicrophone(string? id)
+    {
+        _microphoneId = id;
+        if (_microphone.IsChecked == true)
+        {
+            StartMeter();
+        }
+        else
+        {
+            _microphone.IsChecked = true; // picking a microphone means recording it; Checked starts the meter
+        }
+    }
+
+    private void ChooseCamera(string? id)
+    {
+        var changed = id != _cameraId;
+        _cameraId = id;
+        if (_camera.IsChecked != true)
+        {
+            _camera.IsChecked = true; // Checked opens the chosen camera
+        }
+        else if (changed)
+        {
+            CameraDeviceChanged?.Invoke(this, id);
+        }
+    }
+
+    private void ShowMicrophoneFailure(Exception error)
+    {
+        _microphoneFailed = true;
+        _microphone.IsChecked = false;
+        _microphone.Content = error is NoMicrophoneException ? "No microphone" : "Microphone unavailable";
+        _microphone.ToolTip = AudioDevices.MicrophoneProblem(error);
     }
 
     private void StartMeter()
     {
         StopMeter();
+        _microphoneFailed = false;
+        _microphone.Content = "Microphone";
+        _microphone.ToolTip = MicrophoneTip;
         try
         {
             _meter = new MicrophoneLevelMeter(_microphoneId);
+            _microphone.ToolTip = $"{MicrophoneTip}: {_meter.DeviceName}";
             var last = DateTime.MinValue;
             _meter.Level += (_, level) =>
             {
@@ -234,9 +393,9 @@ internal sealed class PreRecordWindow
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            // No microphone, or access to it is turned off in Windows privacy settings.
-            _microphone.IsChecked = false;
-            _microphone.Content = "No microphone";
+            // No microphone, access turned off in Windows privacy settings, or a device or driver error.
+            _logger?.LogWarning(ex, "The microphone could not be opened");
+            ShowMicrophoneFailure(ex);
         }
     }
 
@@ -309,33 +468,62 @@ internal sealed class CountdownWindow : Window
     }
 }
 
-/// <summary>The floating bar while recording: time, pause, microphone mute, stop, discard. Drag it by its edge.</summary>
+/// <summary>
+/// The floating bar while recording: time, pause, microphone mute, stop, discard. While live: the stream's state
+/// (Connecting, LIVE, Reconnecting) instead of the dot, End stream, and no pause or discard (a live stream can do
+/// neither). Drag it by its edge.
+/// </summary>
 internal sealed class RecordingControlBar
 {
+    // Badge colours keep white 12 px text above 4.5:1 contrast (the dot keeps the brighter recording red).
+    private static readonly Brush Red = Frozen(Color.FromRgb(0xE5, 0x38, 0x3B));
+    private static readonly Brush LiveRed = Frozen(Color.FromRgb(0xC4, 0x2B, 0x2E));
+    private static readonly Brush Amber = Frozen(Color.FromRgb(0x8F, 0x56, 0x00));
+    private static readonly Brush Grey = Frozen(Color.FromRgb(0x6B, 0x6B, 0x6B));
+
     private readonly Window _window;
     private readonly TextBlock _time = new() { FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 10, 0), MinWidth = 52 };
-    private readonly Ellipse _dot = new() { Width = 10, Height = 10, Fill = new SolidColorBrush(Color.FromRgb(0xE5, 0x38, 0x3B)), VerticalAlignment = VerticalAlignment.Center };
+    private readonly Ellipse _dot = new() { Width = 10, Height = 10, Fill = Red, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Border? _badge;
+    private readonly TextBlock _badgeText = new() { FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White };
     private readonly Button _pause;
     private readonly Button? _mute;
     private bool _moved;
 
-    public RecordingControlBar(PixelRect area, PixelRect workArea, bool microphone)
+    /// <param name="live">The bar of a live stream.</param>
+    public RecordingControlBar(PixelRect area, PixelRect workArea, bool microphone, bool live = false)
     {
-        _window = RecordingChrome.Panel("Grably recording");
+        _window = RecordingChrome.Panel(live ? "Grably live" : "Grably recording");
         _window.ShowActivated = false;
         _time.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
         _pause = RecordingChrome.IconButton(SymbolRegular.Pause24, "Pause");
         _pause.Click += (_, _) => PauseClicked?.Invoke(this, EventArgs.Empty);
-        var stop = RecordingChrome.IconButton(SymbolRegular.RecordStop24, "Stop and save", ControlAppearance.Primary);
-        stop.Content = "Stop";
+        var stop = live
+            ? RecordingChrome.IconButton(SymbolRegular.LiveOff24, "End the stream", ControlAppearance.Primary)
+            : RecordingChrome.IconButton(SymbolRegular.RecordStop24, "Stop and save", ControlAppearance.Primary);
+        stop.Content = live ? "End stream" : "Stop";
         stop.Click += (_, _) => StopClicked?.Invoke(this, EventArgs.Empty);
         var discard = RecordingChrome.IconButton(SymbolRegular.Delete24, "Discard this recording");
         discard.Click += (_, _) => DiscardClicked?.Invoke(this, EventArgs.Empty);
 
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(_dot);
+        if (live)
+        {
+            _badge = new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center, Child = _badgeText };
+            row.Children.Add(_badge);
+            ShowStream(Grably.Core.Recording.StreamState.Connecting, null);
+        }
+        else
+        {
+            row.Children.Add(_dot);
+        }
+
         row.Children.Add(_time);
-        row.Children.Add(_pause);
+        if (!live)
+        {
+            row.Children.Add(_pause);
+        }
+
         if (microphone)
         {
             _mute = RecordingChrome.IconButton(SymbolRegular.Mic24, "Mute the microphone");
@@ -344,7 +532,10 @@ internal sealed class RecordingControlBar
         }
 
         row.Children.Add(stop);
-        row.Children.Add(discard);
+        if (!live)
+        {
+            row.Children.Add(discard);
+        }
         var card = RecordingChrome.Card(row);
         card.MouseLeftButtonDown += (_, e) =>
         {
@@ -384,6 +575,37 @@ internal sealed class RecordingControlBar
             _mute.Icon = new SymbolIcon { Symbol = muted ? SymbolRegular.MicOff24 : SymbolRegular.Mic24 };
             _mute.ToolTip = muted ? "Unmute the microphone" : "Mute the microphone";
         }
+    }
+
+    /// <summary>A live stream's state, with a hint for the tooltip (why it is reconnecting).</summary>
+    public void ShowStream(Grably.Core.Recording.StreamState state, string? hint)
+    {
+        if (_badge is null)
+        {
+            return;
+        }
+
+        (_badgeText.Text, _badge.Background) = state switch
+        {
+            Grably.Core.Recording.StreamState.Live => ("LIVE", LiveRed),
+            Grably.Core.Recording.StreamState.Reconnecting => ("Reconnecting", Amber),
+            Grably.Core.Recording.StreamState.Failed => ("Stream ended", Grey),
+            _ => ("Connecting", Grey),
+        };
+        _badge.ToolTip = hint ?? state switch
+        {
+            Grably.Core.Recording.StreamState.Live => "Your stream is reaching YouTube",
+            Grably.Core.Recording.StreamState.Reconnecting => "The connection dropped; Grably keeps trying. The recording goes on.",
+            Grably.Core.Recording.StreamState.Failed => "The stream stopped; the recording goes on",
+            _ => "Connecting to the server",
+        };
+    }
+
+    private static Brush Frozen(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
     }
 
     /// <summary>Ticks every quarter second on the UI thread while the bar is open.</summary>

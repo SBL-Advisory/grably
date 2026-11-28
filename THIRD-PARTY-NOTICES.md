@@ -6,8 +6,9 @@ Grably is MIT licensed (see [LICENSE](LICENSE)). It ships and uses the following
 
 Grably records and exports video with [FFmpeg](https://ffmpeg.org), which it runs as a separate program (`ffmpeg.exe` and `ffprobe.exe` with their DLLs, in the `ffmpeg` folder next to `Grably.exe`). Grably does not link to FFmpeg.
 
-- **Build:** Grably's own minimal build, `grably-ffmpeg-9.0.2-1`, made by [`tools/ffmpeg/build.sh`](tools/ffmpeg/build.sh) from the unmodified [FFmpeg 9.0.2 release](https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz). The SHA256 of the source and the exact `configure` line are in that script and in `ffmpeg/BUILD.txt` next to `ffmpeg.exe`.
-  - It contains only what Grably uses: the Media Foundation, Intel Quick Sync, NVIDIA NVENC and AMD AMF encoders, AAC, GIF, PNG and BMP, Matroska and MP4, and the filters Grably asks for.
+- **Build:** Grably's own minimal build, `grably-ffmpeg-9.0.2-2`, made by [`tools/ffmpeg/build.sh`](tools/ffmpeg/build.sh) from the unmodified [FFmpeg 9.0.2 release](https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz). The SHA256 of the source and the exact `configure` line are in that script and in `ffmpeg/BUILD.txt` next to `ffmpeg.exe`.
+  - It contains only what Grably uses: the Media Foundation, Intel Quick Sync, NVIDIA NVENC and AMD AMF encoders, AAC, GIF, PNG and BMP, Matroska, MP4 and FLV, and the filters Grably asks for.
+  - For live streaming it also has RTMP and RTMPS. RTMPS uses Windows' own TLS (Schannel), so no TLS library is added.
 - **License:** GNU Lesser General Public License version 2.1 or later. The build is configured without GPL or non-free parts; libx264 and libx265 are not included. The license text is in `ffmpeg/licenses/ffmpeg-LGPL-2.1.txt`.
 - **Source:** the exact FFmpeg source tarball is attached to every Grably release on GitHub, next to the installer. It is also at ffmpeg.org (link above). To rebuild it, run `tools/ffmpeg/build.ps1` from the same Grably version.
 - You may replace the FFmpeg files in the `ffmpeg` folder with your own build of the same interface.

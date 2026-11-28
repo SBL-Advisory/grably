@@ -35,6 +35,26 @@ public sealed record VideoEncoder(string Name, string Codec, bool Hardware, stri
             _ => ["-b:v", Q((int)Math.Min(60_000_000, (long)width * height * fps * (high ? 0.12 : 0.07)))],
         };
     }
+
+    /// <summary>
+    /// Rate control for a live stream: a constant bitrate (what streaming services ask for, so the upload never
+    /// bursts), a two-second buffer and no B-frames (lower delay; some ingest servers dislike them). Option names and
+    /// values are from <c>ffmpeg -h encoder=NAME</c> of the bundled build.
+    /// </summary>
+    public IReadOnlyList<string> LiveOptions(int videoKbps)
+    {
+        var rate = $"{videoKbps.ToString(CultureInfo.InvariantCulture)}k";
+        var buffer = $"{(videoKbps * 2).ToString(CultureInfo.InvariantCulture)}k";
+        string[] constant = ["-b:v", rate, "-maxrate", rate, "-bufsize", buffer, "-bf", "0"];
+        return Name switch
+        {
+            "h264_qsv" => ["-preset", "faster", "-look_ahead", "0", .. constant], // QSV uses CBR when maxrate equals the bitrate
+            "h264_nvenc" => ["-preset", "p4", "-tune", "ll", "-rc", "cbr", .. constant],
+            "h264_amf" => ["-quality", "balanced", "-rc", "cbr", .. constant],
+            "h264_mf" => ["-rate_control", "cbr", "-scenario", "live_streaming", "-b:v", rate, "-bf", "0"],
+            _ => constant,
+        };
+    }
 }
 
 /// <summary>The encoders Grably tries, in order. A listed encoder proves nothing (the driver may be missing), so each is probed with a real encode.</summary>

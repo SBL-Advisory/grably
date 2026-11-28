@@ -28,6 +28,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     private readonly SettingsStore _settings;
     private readonly LibraryService _library;
     private readonly LibraryActions _actions;
+    private readonly Recording.StreamKeyStore _streamKeys;
     private readonly ILogger<LibraryViewModel> _logger;
     private bool _loadFailed;
     private int _generation;
@@ -39,13 +40,16 @@ public sealed partial class LibraryViewModel : ObservableObject
     private readonly DispatcherTimer _searchDelay = new() { Interval = TimeSpan.FromMilliseconds(250) };
 
     public LibraryViewModel(
-        AppCommands commands, SettingsStore settings, LibraryService library, LibraryActions actions, ILogger<LibraryViewModel> logger)
+        AppCommands commands, SettingsStore settings, LibraryService library, LibraryActions actions, Recording.StreamKeyStore streamKeys,
+        ILogger<LibraryViewModel> logger)
     {
         _commands = commands;
         _settings = settings;
         _library = library;
         _actions = actions;
+        _streamKeys = streamKeys;
         _logger = logger;
+        CanGoLive = streamKeys.HasKey;
         _searchDelay.Tick += (_, _) =>
         {
             _searchDelay.Stop();
@@ -107,8 +111,25 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>Stops listening to the library (the window closed).</summary>
     public void Detach() => _library.Changed -= OnLibraryChanged;
 
+    /// <summary>
+    /// Live streaming is set up (a stream key is saved), so the Go live button shows. Checked again whenever the window
+    /// is activated, which follows closing Settings.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool CanGoLive { get; set; }
+
+    /// <summary>The Go live button's tooltip, with its hotkey when one is set.</summary>
+    public string GoLiveTip => _settings.Current.Hotkeys.TryGetValue(HotkeyAction.GoLive, out var gesture) && !gesture.IsNone
+        ? $"Stream to YouTube ({gesture})"
+        : "Stream to YouTube";
+
     /// <summary>Reloads the grid from the library. Safe to call often (the window calls it when activated).</summary>
-    public void Refresh() => _ = RefreshAsync();
+    public void Refresh()
+    {
+        CanGoLive = _streamKeys.HasKey;
+        OnPropertyChanged(nameof(GoLiveTip));
+        _ = RefreshAsync();
+    }
 
     private async Task RefreshAsync()
     {
@@ -254,6 +275,9 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     [RelayCommand]
     private void Record() => _commands.ToggleRecording();
+
+    [RelayCommand]
+    private void GoLive() => _commands.GoLive();
 
     [RelayCommand]
     private void OpenSettings() => _commands.OpenSettings();

@@ -12,4 +12,7 @@ public enum HotkeyAction
 
     /// <summary>Only registered while a recording is running, so it does not block the key combination otherwise.</summary>
     PauseRecording,
+
+    /// <summary>Pick an area and stream it live (to YouTube by default).</summary>
+    GoLive,
 }

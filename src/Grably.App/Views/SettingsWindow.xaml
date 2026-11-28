@@ -234,6 +234,57 @@
                     </StackPanel>
                 </ui:CardControl>
 
+                <!-- Live streaming -->
+                <TextBlock Style="{StaticResource Section}" Text="Live streaming" />
+                <ui:CardControl Icon="{ui:SymbolIcon Key24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Stream key" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                       Text="{Binding StreamKeyStatus}" />
+                            <TextBlock FontSize="12" Margin="0,2,0,0">
+                                <Hyperlink Click="StreamKeyHelp_Click" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}">Where do I find it?</Hyperlink>
+                            </TextBlock>
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:PasswordBox x:Name="StreamKeyBox" MinWidth="220" PlaceholderText="{Binding StreamKeyPlaceholder}"
+                                        PasswordChanged="StreamKeyBox_PasswordChanged" AutomationProperties.Name="Stream key" />
+                        <ui:Button Margin="8,0,0,0" Content="Remove" Icon="{ui:SymbolIcon Delete24}" Click="RemoveStreamKey_Click"
+                                   Visibility="{Binding HasStreamKey, Converter={StaticResource Visible}}" />
+                    </StackPanel>
+                </ui:CardControl>
+                <ui:CardControl Icon="{ui:SymbolIcon Server24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Server" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                       Text="YouTube's secure address. Another service's rtmp:// or rtmps:// address works too." />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:TextBox MinWidth="300" Text="{Binding Draft.Streaming.Server, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Server" />
+                </ui:CardControl>
+                <ui:CardControl Icon="{ui:SymbolIcon Video24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Stream quality" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                       Text="Pick one your internet upload can keep up with; YouTube shows it as the stream's resolution." />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ComboBox Style="{StaticResource Choice}" ItemsSource="{Binding StreamQualities}" SelectedValue="{Binding Draft.Streaming.Quality}" />
+                </ui:CardControl>
+                <ui:CardControl Icon="{ui:SymbolIcon Save24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Also save a recording" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                       Text="Keeps the stream in your library too, even if the connection drops for a while." />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:ToggleSwitch IsChecked="{Binding Draft.Streaming.KeepLocalCopy}" />
+                </ui:CardControl>
+
                 <!-- Library -->
                 <TextBlock Style="{StaticResource Section}" Text="Library" />
                 <ui:CardControl Icon="{ui:SymbolIcon ScanText24}">

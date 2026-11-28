@@ -12,6 +12,7 @@ These scripts click and type, so nobody may use the PC while they run. See [test
 - [ ] `tests/E2E/editor.ps1`: draw, save, re-render, reopen (#8, #10)
 - [ ] `tests/E2E/scrolling.ps1`: a 400-line Notepad file, capture text (#12)
 - [ ] `tests/E2E/recording.ps1`: hotkey to library and the trim editor, with sound (#16, #20)
+- [ ] `tests/E2E/streaming.ps1`: Go live through the app to a local RTMP server, the saved recording, the key in neither settings.json nor the log (#38)
 - [ ] `tests/E2E/install.ps1`: install, update from a local feed, second launch, uninstall (#22)
 - [ ] `tests/E2E/second-copy.ps1`: a different Grably.exe asks first, No hands over, Yes replaces the running copy; the same exe and `--background` hand over without asking (#31)
 
@@ -62,18 +63,32 @@ These scripts click and type, so nobody may use the PC while they run. See [test
   - with 1.0.1 running, start this version: the dialog explains how to quit the old copy from its tray icon, and Yes opens the old copy
 - [ ] **Start with Windows after switching copies** (#31): turn it on in one Release copy, run another Release copy from a different folder, sign out and in: the copy run last starts, and its log names the rewritten entry
 - [ ] **Installer:** a normal (not silent) Setup.exe shows the SmartScreen prompt, then Grably opens its Library (#22)
+- [ ] **Live stream to YouTube** (#36): with a real key and the stream set to Unlisted, `grably-dev stream-test --url rtmps://a.rtmps.youtube.com/live2 --key <key> --seconds 60` goes live, and YouTube Studio shows the picture and the beeps, with no warning about the keyframe interval or the codec. Pull the network cable for 10 seconds mid-stream: Studio shows the stream coming back, and the log says reconnecting, then live.
+- [ ] **Go live from the app on a real channel** (#38):
+  - paste the key in Settings > Live streaming, Save, reopen Settings: it says "Saved" and never shows the key
+  - the Library shows a Go live button once the key is saved, and it goes away after Remove (switch back to the Library to see it change); the button starts the same flow as the tray item
+  - tray > Go live on YouTube, pick a screen, Go live: the bar goes Connecting, then LIVE, and YouTube Studio shows the stream
+  - mute the microphone mid-stream: the stream goes silent
+  - press the Record hotkey while live: Grably asks before ending the stream, and No keeps it going
+  - End stream: the recording opens in the trim editor; with "Save a recording" off, nothing is saved and Grably says the stream has ended
+  - with a wrong key: the bar stays at Reconnecting, and after a few tries Grably suggests checking the key
+  - Remove the key, then Go live: Settings opens and says why
+- [ ] **Streaming real screen content** (#36): the bitrate stays near the quality's rate with a busy screen (a video playing). The test pattern is too simple to fill it: about 25 kb/s of the 3000 asked for.
 
 ## 3. Hardware this machine lacks
 
-- [ ] **Microphone:**
+- [ ] **Microphone** (`grably-dev devices` and `record --mic` now check the microphones on the development machine, #34):
   - the level meter moves and mute gives silence
-  - unplugging or switching the microphone keeps recording
+  - the pre-record bar's microphone menu: picking one moves the meter and the recording has that microphone
+  - unplugging or switching the default microphone mid-recording keeps recording, on the new default (#34)
   - plugging in headphones mid-recording keeps the PC sound
+  - with microphone access off in Windows privacy settings: the switch says "Microphone unavailable" and its tooltip says how to allow it, and the next recording tries again (#34)
   - real speaker latency: record a clap video and compare (#16)
-- [ ] **Camera:**
+- [ ] **Camera** (`grably-dev devices --hold-camera` checks a camera held by another process, #34):
   - bubble placement, dragging, mirror and shape
-  - with Teams holding the camera
-  - with camera access off in Windows privacy settings (#18)
+  - during a real Meet call in Chrome and a Teams call, with the USB camera in use by the call: the bubble shows the camera (#34)
+  - the pre-record bar's camera menu switches the bubble to the picked camera (#34)
+  - with camera access off in Windows privacy settings: the switch says "Camera unavailable" with the reason (#18, #34)
 - [ ] **NVIDIA and AMD GPUs:** `grably-dev encoders` and `record --pattern` colours (#14). The minimal ffmpeg uses NVENC API 12.2 (drivers from 550) and AMF headers 1.5.2 (#22).
 - [ ] **A 5120-wide or larger monitor:** run `grably-dev bench --monitor N`. Above 4096 px, hardware H.264 fails on this Intel machine and Grably falls back to Media Foundation's software H.264 before hardware HEVC, so check that it keeps up (#14).
 - [ ] **Mixed-DPI monitors:**

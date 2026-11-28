@@ -40,6 +40,18 @@ public partial class SettingsWindow : FluentWindow
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => Close();
 
+    // A password box cannot be bound (by design): the key is handed to the view model as it is typed or pasted.
+    private void StreamKeyBox_PasswordChanged(object sender, RoutedEventArgs e) => _viewModel.PendingStreamKey = StreamKeyBox.Password;
+
+    private void RemoveStreamKey_Click(object sender, RoutedEventArgs e)
+    {
+        StreamKeyBox.Password = string.Empty;
+        _viewModel.RemoveStreamKey();
+    }
+
+    private void StreamKeyHelp_Click(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo(SettingsViewModel.StreamKeyHelpUrl) { UseShellExecute = true });
+
     // While a shortcut box has focus, Grably's own hotkeys are released, so pressing them is recorded, not run.
     private void HotkeyBox_RecordingChanged(object? sender, bool recording)
     {

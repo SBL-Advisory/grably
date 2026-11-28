@@ -21,6 +21,12 @@ Each milestone is one GitHub issue and one stacked PR (each branch starts from t
 - [x] Release 1.0.0 - issue #26 (release notes in `docs/release-notes/`, tag `v1.0.0`)
 - [x] Release 1.0.2 - issue #32 (SBL colours and credit #28, another copy of Grably #30; tag `v1.0.2`)
 
+After v1 (stacked PRs, like the milestones):
+
+- [x] The default microphone and a camera a call is using - issue #34, PR #35
+- [x] Live streaming engine (RTMP, live sound mix, ffmpeg with networking) - issue #36, PR #37
+- [x] Go live on YouTube from the app (stream key, Settings, pre-live bar, live control bar) - issue #38
+
 ## Implementation notes
 
 Decisions made while building, which take precedence over the plan text below:
@@ -85,7 +91,7 @@ Decisions made while building, which take precedence over the plan text below:
   - Window titles go into the session only, never the log.
 - **Capture exclusion works for layered WPF windows** (checked first, as planned, by `grably-dev exclusion-test`): `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` keeps both layered and opaque windows out of GDI screenshots and Windows.Graphics.Capture recordings. So the control bar, countdown and area outline are ordinary WPF windows; the outline also sits just outside the area.
 - **Recording clock** (`Core/Recording/RecordingClock`): one pausable clock on the performance counter in 100-ns ticks, the unit of WASAPI's packet timestamps. The frame pacer runs on it, and every audio packet is placed on the timeline by its own capture timestamp (`AudioTimeline`). Gaps (loopback sends nothing during silence, a device switch) become silence, drift beyond 20 ms drops the overlap, and packets captured during a pause are left out. This replaces the plan's end-of-recording drift correction: tracks are already on the clock.
-- **Audio** (`Platform/Recording/AudioCapture`): NAudio 3.3's `WasapiRecorder`, whose packets carry the QPC timestamp. Tracks are forced to 48 kHz stereo float (Windows converts) and written raw (`*.f32`), so a crash loses nothing and there is no 4 GB limit. The microphone follows the default device through Windows stream routing; loopback reopens when the default output changes (checked every second). Mute writes silence. A source that cannot start becomes a warning, and the recording goes on.
+- **Audio** (`Platform/Recording/AudioCapture`): NAudio 3.3's `WasapiRecorder`, whose packets carry the QPC timestamp. Tracks are forced to 48 kHz stereo float (Windows converts) and written raw (`*.f32`), so a crash loses nothing and there is no 4 GB limit. Devices are always opened by id (`WithDevice`). With no device chosen, or a chosen microphone that is unplugged, the Windows default is used and followed: the stream reopens when the default changes (checked every second). NAudio's stream routing (`WithDefaultDeviceStreamRouting`) is not used: its recorder can only be built asynchronously, and `Build()` always threw, so the default microphone never recorded before #34. Mute writes silence. A source that cannot start becomes a warning, and the recording goes on.
 - **Mux:** video stream-copied, tracks mixed with `amix normalize=0` and a limiter, AAC 192 kb/s, `apad` + `-shortest` so the video decides the length, `+faststart`.
 - **Sync, measured with `grably-dev synctest`** (a white flash and a 1 kHz beep at the same recording times, from a generated track that travels the same path as WASAPI packets):
   - 10 s: audio 1 to 9 ms from video.
@@ -93,7 +99,8 @@ Decisions made while building, which take precedence over the plan text below:
   - The real WASAPI latency on speakers is a manual check.
 - **Recording flow** (`App/Recording/RecordingController`):
   - Picking: the overlay picks the target. A clicked window is recorded as a window (followed if it moves), a whole screen as a monitor, anything else as a region on one screen.
-  - Before recording: the pre-record bar has PC sound, microphone with a live level, fps, Record and Cancel. The countdown runs while the encoder is probed, so recording starts the moment it ends.
+  - Before recording: the pre-record bar has PC sound, microphone with a live level, effects, camera, fps, Record and Cancel. The countdown runs while the encoder is probed, so recording starts the moment it ends.
+  - The microphone and camera each have a menu to pick the device (saved like the Settings choice). A device that fails turns its switch off, says why in its label and tooltip, and is logged. That "off" is not saved as the user's choice (`DeviceChoice.Remembered`), so the device is tried again next time (#34).
   - While recording: the control bar has the timer, pause, mute, stop and discard. The pause hotkey is registered only while recording, and the tray shows the recording icon.
   - When stopped: the MP4 is saved to the videos folder (`Grably_yyyy-MM-dd_HH-mm-ss.mp4`) and added to the library with a thumbnail and duration, the session folder is removed, and the trim editor opens on it.
   - Interrupted recordings: sessions with a video but no saved MP4 are offered at startup (save, delete, or ask again).
@@ -121,11 +128,11 @@ Decisions made while building, which take precedence over the plan text below:
 - **Webcam:**
   - `WebcamSource` uses WinRT `MediaCapture` with a BGRA frame reader, at least 24 fps and up to 1280x720.
     - Alpha is forced opaque, padded rows are packed, and three buffers are reused in turn.
-    - It falls back to shared access when another app has the camera.
+    - It falls back to shared, read-only access when another app has the camera. Any step of the exclusive attempt can be where that shows (opening, setting the format, starting the reader), and with a call holding the camera Windows can report the exclusive reader as started yet never deliver a picture. So an exclusive opening must give a picture within 2.5 s, or it is released and the camera opened shared (#34). `grably-dev devices --hold-camera` checks this with a second process holding the camera.
     - Any failure leaves the camera out with a clear message (privacy permission, in use) and never stops the recording.
   - The camera opens with the pre-record bar, so the bubble can be placed before recording and does not delay the start.
   - The same frames feed the on-screen `WebcamBubble` and the compositor. The bubble is a mirrored circle or rounded rectangle in three sizes, draggable and excluded from capture. The compositor draws the picture centre-cropped into a geometry mask where the bubble is.
-- **Testing without the user's devices:** `grably-dev effects-test` records the test pattern with scripted pointer, click and shortcut input and a generated camera picture (`SyntheticWebcam`), then checks each effect in frames from the video. A real camera is a manual check: Grably never turns it on by itself.
+- **Testing without the user's devices:** `grably-dev effects-test` records the test pattern with scripted pointer, click and shortcut input and a generated camera picture (`SyntheticWebcam`), then checks each effect in frames from the video. `grably-dev devices` opens every real microphone and camera and checks that sound and pictures arrive.
 - **Measured on the development machine (Intel QSV, 3440x1440 at 125 %):** 30 fps native with no drops and 9.5 ms per frame; 60 fps native with 1 late frame in 8 s; the BGRA fallback keeps up at 30 fps after 3 start-up drops. Test-pattern colours come back within 2 levels on both paths. Captures have no yellow border: borderless capture is granted to the unpackaged app.
 - **UI snapshots** for the Library, Settings and the empty Library use throwaway sample data in a temporary folder, never the user's library: `--ui-snapshot Library|LibraryEmpty|Settings|SettingsConflict`. `--ui-snapshot Trim` makes a 12-second test video with a tone (needs the bundled ffmpeg) and shows it with two edits, a selection and the playhead on an exact frame.
 - **Trim editor** (`App/Trim`):
@@ -204,6 +211,24 @@ Decisions made while building, which take precedence over the plan text below:
   - **README:** screenshots rendered by Grably itself (`--ui-snapshot LibraryShowcase|Editor|Trim`, `tools/readme-images.ps1`), never from the screen.
   - **Encoders above 4096 px:** on this Intel machine QSV H.264 fails, and Grably picks Media Foundation's software H.264 before hardware HEVC, as planned. Whether it keeps up on a real 5K monitor is on the checklist; `bench --pattern` cannot tell, because its own GPU work is the limit at that size.
   - **Measured with a projector driver active:** recording was much slower (12 to 25 fps at 1920x1200) than in M6, with the old ffmpeg as well. This is on the checklist rather than changed.
+
+- **Live streaming to YouTube (after v1).** Decided with the user on 2026-11-28: the user pastes a **stream key** from YouTube Studio (no Google sign-in, so no Google Cloud project or app verification), and a local copy is saved by default, with a switch to turn it off.
+  - **Engine (#36):**
+    - One encode, split by ffmpeg's `tee` muxer into the stream (FLV with AAC over RTMP or RTMPS) and the usual video-only Matroska file (`FfmpegArguments.Stream`). The local copy of a live session therefore has the stream's bitrate.
+    - The stream goes through the `fifo` muxer: packets queue on its own thread and are dropped rather than waited for, and it reconnects every 2 s after any error with no limit (`-fifo_options` at tee level, `use_fifo=1` only on the stream). The encoder and the local copy never wait for the network, and `onfail=ignore` keeps the local copy going if the stream fails for good. `tee` reads its output list with escapes, so the local path is written with forward slashes.
+    - Live encoder settings (`VideoEncoder.LiveOptions`): constant bitrate, a keyframe every 2 s, no B-frames, H.264 only. The probe tests the live settings, and HEVC is never picked for a stream. Qualities (`StreamQuality`): 720p30 at 4 Mb/s, 1080p30 at 6 Mb/s, 1080p60 at 9 Mb/s.
+  - **Live sound:** each `AudioTrackWriter` also hands its timeline-placed samples to `LiveAudioMixer`. `LiveAudioFeed` writes the mix 200 ms behind the clock to a named pipe that ffmpeg reads as raw 48 kHz stereo float, so sample N is recording time N / 48000, like frame N at N / fps. The track files are unchanged, so the local copy is muxed at stop as before. A muted microphone or silent PC adds silence, so the stream always has sound.
+  - **Health (`StreamHealth`):** ffmpeg says nothing when RTMP publishing starts. So the stream counts as live once TCP has connected ("Successfully connected", verbose level) and 2 s of output have gone by without an error. Errors and the fifo's "Recovery failed" mean reconnecting, and "Recovery successful" means live again. Output alone proves nothing, since the fifo queues while connecting. With `tee`, ffmpeg reports no bitrate. YouTube accepts the connection for a wrong key and closes it at publish, so many failures without ever going live point to the key (`FailuresSinceLive`).
+  - **Pause** is ignored while streaming: a live stream's time cannot stand still. Mute still works.
+  - **The key never reaches a log:** `FfmpegProcess` masks secrets in every error-output line before keeping or passing it on (ffmpeg prints the URL in several places). `stream-test` checks every log line.
+  - **ffmpeg build** `grably-ffmpeg-9.0.2-2` adds `--enable-network --enable-schannel`, the protocols `tcp,tls,rtmp,rtmps`, the muxers `flv,tee,fifo` and the `flv` demuxer (for the local check). It still imports only Windows DLLs. `build.sh` now fails when configure ignores a component name or a streaming component is off. Component flags are in `config_components.h`, not `config.h`.
+  - **In the app (#38):**
+    - **Stream key:** encrypted with DPAPI for the Windows user (`StreamKeyStore`, `ProtectedData` from the Windows Desktop runtime, with Grably's own entropy) in `stream-key.bin` in the local data folder. It is never in `settings.json` (plain text, roaming) or the log. Settings shows "Saved" and never the key, and Remove takes effect at once.
+    - **Settings:** `StreamingSettings` (server, quality, keep a local copy) merges value by value like the other sections.
+    - **Go live:** in the tray, a hotkey that is not set by default (going live by accident would be public), and a Go live button in the Library next to Record. The button shows only once a stream key is saved, and is checked again whenever the Library is activated (so saving or removing the key in Settings updates it). It runs the recording flow in a live mode. The pre-live bar swaps the frame rate for "Save a recording", since the quality sets the frame rate and size. The live control bar shows Connecting, LIVE or Reconnecting, with no pause or discard.
+    - **Stopping:** the record hotkey or End stream stops. A kept local copy is saved like a recording; otherwise the session is deleted.
+    - **Messages:** the user is told when the stream drops, comes back or stops. After 3 refusals without ever going live, Grably suggests checking the key (and that live streaming is turned on for the channel, which YouTube can take 24 hours to do the first time). Refusals while already reconnecting change no state, so this is also checked on the control bar's tick.
+  - **Checked:** `grably-dev stream-test` streams to a local RTMP listener: H.264 and AAC, 2 s keyframes, sync within 15 ms, and a complete local copy. `--drop` kills the server mid-stream: reconnecting, then live again, and the local copy has no gap. `--no-local` writes no local file. RTMPS through Schannel to YouTube's ingest completes TLS and the RTMP handshake; YouTube then refuses a made-up key at publish.
 
 ## The plan
 

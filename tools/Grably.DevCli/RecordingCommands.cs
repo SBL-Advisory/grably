@@ -187,7 +187,7 @@ internal static class RecordingCommands
     /// Times where the picture turns white: frame times whose average brightness (the first plane's mean, which
     /// <c>showinfo</c> prints with each frame) jumps above 200.
     /// </summary>
-    private static List<double> Onsets(string log)
+    internal static List<double> Onsets(string log)
     {
         var onsets = new List<double>();
         var wasBright = false;
@@ -211,13 +211,13 @@ internal static class RecordingCommands
     }
 
     /// <summary>Times where silence ends: the beeps.</summary>
-    private static List<double> BeepOnsets(string log) =>
+    internal static List<double> BeepOnsets(string log) =>
         System.Text.RegularExpressions.Regex.Matches(log, @"silence_end: ([0-9.]+)")
             .Select(m => double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture))
             .ToList();
 
     /// <summary>Runs ffmpeg at info level and returns everything it logged.</summary>
-    private static string RunForLog(string ffmpeg, IEnumerable<string> arguments)
+    internal static string RunForLog(string ffmpeg, IEnumerable<string> arguments)
     {
         var info = new ProcessStartInfo(ffmpeg) { RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
         foreach (var a in new[] { "-hide_banner", "-nostats", "-loglevel", "info" }.Concat(arguments))
@@ -572,7 +572,7 @@ internal static class RecordingCommands
         return Check(yellow < edge.Count / 2, $"no capture border ({yellow} of {edge.Count} edge pixels are border yellow)");
     }
 
-    private static int Check(bool ok, string what)
+    internal static int Check(bool ok, string what)
     {
         Console.WriteLine($"{(ok ? "PASS" : "FAIL")} {what}");
         return ok ? 0 : 1;
@@ -584,7 +584,7 @@ internal static class RecordingCommands
         return (int.Parse(parts[0], CultureInfo.InvariantCulture), int.Parse(parts[1], CultureInfo.InvariantCulture));
     }
 
-    private static string? OptionValue(string[] args, string name) =>
+    internal static string? OptionValue(string[] args, string name) =>
         Array.IndexOf(args, name) is var at and >= 0 && at + 1 < args.Length ? args[at + 1] : null;
 
     /// <summary>Prints the recorder's information and warnings as INFO and WARN lines.</summary>

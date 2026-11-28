@@ -28,9 +28,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         (HotkeyAction.CaptureText, "Capture text"),
         (HotkeyAction.ToggleRecording, "Start or stop recording"),
         (HotkeyAction.PauseRecording, "Pause or resume recording"),
+        (HotkeyAction.GoLive, "Go live on YouTube"),
     ];
 
+    /// <summary>YouTube's help page on streaming with an encoder, which shows where the stream key is.</summary>
+    public const string StreamKeyHelpUrl = "https://support.google.com/youtube/answer/2907883";
+
     private readonly SettingsStore _store;
+    private readonly Recording.StreamKeyStore _streamKeys;
     private readonly HotkeyController _hotkeys;
     private readonly ThemeController _theme;
     private readonly AppPaths _paths;
@@ -41,9 +46,11 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public SettingsViewModel(
         SettingsStore store, HotkeyController hotkeys, ThemeController theme, AppPaths paths, StartupRegistration startup,
-        ILogger<SettingsViewModel> logger)
+        Recording.StreamKeyStore streamKeys, ILogger<SettingsViewModel> logger)
     {
         _store = store;
+        _streamKeys = streamKeys;
+        HasStreamKey = streamKeys.HasKey;
         _hotkeys = hotkeys;
         _theme = theme;
         _paths = paths;
@@ -111,6 +118,40 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>"Windows default" and the cameras found (filled in once the list arrives; the camera is not turned on).</summary>
     public System.Collections.ObjectModel.ObservableCollection<Option<string?>> Cameras { get; } = [new(null, "Windows default")];
 
+    public IReadOnlyList<Option<Core.Recording.StreamQuality>> StreamQualities { get; } =
+        Enum.GetValues<Core.Recording.StreamQuality>().Select(q => new Option<Core.Recording.StreamQuality>(q, Core.Recording.StreamQualities.Describe(q))).ToList();
+
+    /// <summary>A stream key is saved (encrypted; the window never shows it).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StreamKeyStatus), nameof(StreamKeyPlaceholder))]
+    public partial bool HasStreamKey { get; set; }
+
+    /// <summary>A key typed or pasted into the box, saved with the other settings.</summary>
+    public string? PendingStreamKey { get; set; }
+
+    public string StreamKeyStatus => HasStreamKey
+        ? "Saved, encrypted for your Windows account. Paste a new one to replace it."
+        : "From YouTube Studio: Create > Go live > Stream. Anyone with it can stream to your channel, so keep it private.";
+
+    public string StreamKeyPlaceholder => HasStreamKey ? "Saved (paste to replace)" : "Paste the stream key";
+
+    /// <summary>Forgets the saved key at once (no Save needed: removing a secret should not wait).</summary>
+    public void RemoveStreamKey()
+    {
+        PendingStreamKey = null;
+        try
+        {
+            _streamKeys.Remove();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Could not remove the stream key");
+            ErrorMessage = $"The stream key could not be removed: {ex.Message}";
+        }
+
+        HasStreamKey = _streamKeys.HasKey;
+    }
+
     public IReadOnlyList<Option<int>> Delays { get; private set; } =
         [new(0, "No delay"), new(3, "3 seconds"), new(5, "5 seconds"), new(10, "10 seconds")];
 
@@ -166,6 +207,14 @@ public sealed partial class SettingsViewModel : ObservableObject
             return false;
         }
 
+        Draft.Streaming.Server = Draft.Streaming.Server?.Trim() ?? string.Empty;
+        var newKey = string.IsNullOrWhiteSpace(PendingStreamKey) ? null : PendingStreamKey.Trim();
+        if (Core.Recording.StreamTarget.Problem(Draft.Streaming.Server, newKey ?? "placeholder-key") is { } streamProblem)
+        {
+            ErrorMessage = $"Live streaming: {streamProblem}";
+            return false;
+        }
+
         try
         {
             _store.Save(_store.Current.WithChangesFrom(_shown, Draft));
@@ -176,6 +225,23 @@ public sealed partial class SettingsViewModel : ObservableObject
             _logger.LogError(ex, "Could not save settings");
             ErrorMessage = $"The settings could not be saved: {ex.Message}";
             return false;
+        }
+
+        // After the settings, so a failure is reported for what actually failed.
+        if (newKey is not null)
+        {
+            try
+            {
+                _streamKeys.Save(newKey);
+                PendingStreamKey = null;
+                HasStreamKey = true;
+            }
+            catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or IOException or UnauthorizedAccessException)
+            {
+                _logger.LogError("Could not save the stream key ({Error})", ex.GetType().Name);
+                ErrorMessage = "Your settings were saved, but the stream key could not be. Paste it again and save.";
+                return false;
+            }
         }
 
         _theme.ApplyPreference(Draft.General.Theme);
@@ -220,7 +286,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            _logger.LogDebug(ex, "Listing cameras failed");
+            _logger.LogWarning(ex, "Listing cameras failed");
         }
     }
 

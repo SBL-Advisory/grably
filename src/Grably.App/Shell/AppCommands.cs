@@ -43,6 +43,9 @@ public sealed class AppCommands(
             case HotkeyAction.PauseRecording:
                 PauseRecording();
                 break;
+            case HotkeyAction.GoLive:
+                GoLive();
+                break;
             default:
                 logger.LogWarning("No command for hotkey action {Action}", action);
                 break;
@@ -97,6 +100,28 @@ public sealed class AppCommands(
     public void ToggleRecording() => _ = services.GetRequiredService<Recording.RecordingController>().ToggleAsync();
 
     public void PauseRecording() => services.GetRequiredService<Recording.RecordingController>().TogglePause();
+
+    /// <summary>Go live, or end the stream when live. Without a saved stream key, Settings opens to ask for one.</summary>
+    public void GoLive()
+    {
+        var recording = services.GetRequiredService<Recording.RecordingController>();
+        if (recording.State == Recording.RecordingState.Idle)
+        {
+            // Load, not HasKey: a key file Windows can no longer decrypt (a profile reset) must be entered again too.
+            var key = services.GetRequiredService<Recording.StreamKeyStore>().Load();
+            var server = services.GetRequiredService<Core.Settings.SettingsStore>().Current.Streaming.Server;
+            if (Core.Recording.StreamTarget.Problem(server, key) is { } problem)
+            {
+                services.GetRequiredService<UserNotifications>().Show(key is null
+                    ? "To go live, paste your YouTube stream key in Settings > Live streaming."
+                    : $"Live streaming: {problem}");
+                OpenSettings();
+                return;
+            }
+        }
+
+        _ = recording.ToggleAsync(live: true);
+    }
 
     public void OpenSettings()
     {
