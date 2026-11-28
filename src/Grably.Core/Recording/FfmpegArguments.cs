@@ -53,13 +53,86 @@ public static class FfmpegArguments
     }
 
     /// <summary>A short real encode at the output size: the only reliable test that an encoder works here.</summary>
-    public static IReadOnlyList<string> Probe(VideoEncoder encoder, int width, int height) =>
+    /// <param name="liveKbps">Probe the live-stream rate control at this bitrate instead of the recording's.</param>
+    public static IReadOnlyList<string> Probe(VideoEncoder encoder, int width, int height, int? liveKbps = null) =>
     [
         "-hide_banner", "-loglevel", "error", "-nostats",
         "-f", "lavfi", "-i", $"color=c=gray:s={width}x{height}:r=30", "-frames:v", "5",
-        "-pix_fmt", encoder.PixelFormat, "-c:v", encoder.Name, .. encoder.QualityOptions(width, height, 30, VideoQuality.High),
+        "-pix_fmt", encoder.PixelFormat, "-c:v", encoder.Name,
+        .. liveKbps is { } kbps ? encoder.LiveOptions(kbps) : encoder.QualityOptions(width, height, 30, VideoQuality.High),
         "-f", "null", "-",
     ];
+
+    /// <summary>
+    /// A live stream: raw frames from stdin and the live sound mix from <paramref name="audioInput"/> (48 kHz stereo
+    /// float, a named pipe), encoded once at a constant bitrate with a keyframe every two seconds, then split by the
+    /// <c>tee</c> muxer into:
+    /// <list type="bullet">
+    /// <item>the stream: FLV with AAC to <see cref="StreamTarget.Url"/>, through the <c>fifo</c> muxer, which queues
+    /// packets on its own thread, drops them rather than wait when the network is slow, and reconnects after any error,
+    /// forever, so the encoder and the local copy never wait for the network. <c>onfail=ignore</c> keeps the local copy
+    /// going if the stream fails anyway;</item>
+    /// <item>the local copy (when kept): the picture only, as the usual crash-safe Matroska file; its sound is mixed
+    /// from the track files when recording stops, exactly as for a recording.</item>
+    /// </list>
+    /// Progress goes to stdout (<c>-progress pipe:1</c>) for the stream's health, read with the verbose-level messages
+    /// ("Successfully connected", the fifo's "Recovery successful"; see <see cref="StreamHealth"/>). The key is in the
+    /// arguments and in ffmpeg's messages: never log either unredacted.
+    /// </summary>
+    public static IReadOnlyList<string> Stream(
+        VideoEncoder encoder, RawPixelFormat input, int width, int height, int fps, StreamTarget target, string audioInput, string? localVideo)
+    {
+        if (encoder.Codec != "h264")
+        {
+            throw new ArgumentException("Live streams are H.264: streaming services do not all take HEVC over RTMP.", nameof(encoder));
+        }
+
+        var args = new List<string>
+        {
+            "-hide_banner", "-loglevel", "verbose", "-nostats", "-progress", "pipe:1", "-stats_period", "1",
+            "-thread_queue_size", "64", "-f", "rawvideo", "-pix_fmt", input == RawPixelFormat.Nv12 ? "nv12" : "bgra",
+            "-video_size", $"{width}x{height}", "-framerate", Number(fps),
+        };
+        if (input == RawPixelFormat.Nv12)
+        {
+            args.AddRange(ColorTags);
+        }
+
+        args.AddRange(["-i", "pipe:0", "-thread_queue_size", "64", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", audioInput]);
+        if (input == RawPixelFormat.Bgra)
+        {
+            args.AddRange(["-vf", $"scale=out_color_matrix=bt709:out_range=tv,format={encoder.PixelFormat}"]);
+        }
+
+        var gop = Number(fps * 2);
+        args.AddRange(["-map", "0:v", "-map", "1:a", "-c:v", encoder.Name]);
+        args.AddRange(encoder.LiveOptions(target.VideoKbps));
+        args.AddRange(["-g", gop, "-keyint_min", gop, "-pix_fmt", encoder.PixelFormat]);
+        args.AddRange(ColorTags);
+        args.AddRange(["-c:a", "aac", "-b:a", $"{Number(StreamTarget.AudioKbps)}k", "-ar", "48000", "-ac", "2"]);
+
+        // FLV wants the codec headers up front; the tee muxer cannot ask for that itself.
+        args.AddRange(["-flags", "+global_header"]);
+
+        // Defaults for every tee output that uses the fifo (only the stream does): reconnect every 2 s after any error,
+        // with no limit, starting again from a keyframe.
+        args.AddRange([
+            "-f", "tee", "-use_fifo", "0",
+            "-fifo_options", "attempt_recovery=1:recover_any_error=1:recovery_wait_time=2:max_recovery_attempts=0:drop_pkts_on_overflow=1:restart_with_keyframe=1:queue_size=240",
+        ]);
+        var stream = $"[f=flv:use_fifo=1:onfail=ignore]{TeeEscape(target.Url)}";
+
+        // tee reads its output list with escapes: a backslash would vanish (Windows paths use forward slashes here) and
+        // a quote, as in a user name like O'Brien, must be escaped.
+        args.Add(localVideo is null
+            ? stream
+            : $"[select=v:f=matroska:cluster_time_limit=1000:flush_packets=1]{TeeEscape(localVideo.Replace('\\', '/'))}|{stream}");
+        return args;
+    }
+
+    /// <summary>Escapes what ffmpeg's token reader (<c>av_get_token</c>, used by tee for its outputs) treats as special.</summary>
+    private static string TeeEscape(string text) =>
+        text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("'", "\\'", StringComparison.Ordinal).Replace("|", "\\|", StringComparison.Ordinal);
 
     /// <summary>The finished recording: the Matroska stream copied into MP4, index at the front for quick playback.</summary>
     /// <param name="codec">h264 or hevc; HEVC is tagged hvc1, which Apple players need (ffmpeg's default hev1 is refused).</param>

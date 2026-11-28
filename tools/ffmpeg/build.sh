@@ -13,7 +13,7 @@ set -euo pipefail
 
 OUT="${1:?usage: build.sh <output folder>}"
 SCRIPT_SHA256="$(sha256sum "$0" | cut -d' ' -f1)"
-NAME="grably-ffmpeg-9.0.2-1"
+NAME="grably-ffmpeg-9.0.2-2"
 
 FFMPEG_URL="https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz"
 FFMPEG_SHA256="8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e"
@@ -37,8 +37,10 @@ JOBS="$(nproc)"
 # What Grably asks of ffmpeg (FfmpegArguments, VideoEncoders, the DevCli and the tests). Anything new must be added here.
 ENCODERS="h264_nvenc,hevc_nvenc,h264_qsv,hevc_qsv,h264_amf,hevc_amf,h264_mf,hevc_mf,aac,mpeg4,png,bmp,gif,rawvideo,wrapped_avframe,pcm_s16le,pcm_f32le"
 DECODERS="h264,hevc,mpeg4,aac,gif,png,bmp,rawvideo,wrapped_avframe,pcm_f32le,pcm_s16le"
-MUXERS="mp4,mov,matroska,gif,image2,image2pipe,null,rawvideo"
-DEMUXERS="mov,matroska,gif,image2,rawvideo,pcm_f32le,wav"
+MUXERS="mp4,mov,matroska,gif,image2,image2pipe,null,rawvideo,flv,tee,fifo"
+DEMUXERS="mov,matroska,gif,image2,rawvideo,pcm_f32le,wav,flv"
+# Live streaming (RTMP, and RTMPS over Windows' own TLS, Schannel); flv is also read back by grably-dev stream-test.
+PROTOCOLS="file,pipe,tcp,tls,rtmp,rtmps"
 PARSERS="h264,hevc,aac,mpeg4video,png,gif,bmp"
 BSFS="aac_adtstoasc,extract_extradata,h264_mp4toannexb,hevc_mp4toannexb,null"
 FILTERS="buffer,buffersink,abuffer,abuffersink,null,anull,format,aformat,scale,aresample,trim,atrim,setpts,asetpts,concat,crop,fps,split,tile,palettegen,paletteuse,showwavespic,amix,alimiter,apad,volume,showinfo,silencedetect,hflip,vflip,transpose,color,testsrc2,sine"
@@ -110,15 +112,24 @@ CONFIGURE=(
     --pkg-config=pkg-config --pkg-config-flags=--static
     --extra-cflags="-I$DEPS/include" --extra-ldflags="-L$DEPS/lib -static-libgcc"
     --enable-shared --disable-static --disable-debug --disable-doc
-    --disable-gpl --disable-nonfree --disable-network --disable-autodetect --disable-everything
+    --disable-gpl --disable-nonfree --enable-network --enable-schannel --disable-autodetect --disable-everything
     --disable-programs --enable-ffmpeg --enable-ffprobe
     --enable-w32threads --enable-zlib --enable-mediafoundation --enable-d3d11va --enable-dxva2
     --enable-ffnvcodec --enable-nvenc --enable-amf --enable-libvpl
     --enable-encoder="$ENCODERS" --enable-decoder="$DECODERS" --enable-muxer="$MUXERS" --enable-demuxer="$DEMUXERS"
     --enable-parser="$PARSERS" --enable-bsf="$BSFS" --enable-filter="$FILTERS"
-    --enable-protocol=file,pipe --enable-indev=lavfi
+    --enable-protocol="$PROTOCOLS" --enable-indev=lavfi
 )
 ./configure "${CONFIGURE[@]}" > "$WORK/configure.log" || { tail -40 ffbuild/config.log >&2; exit 1; }
+# configure only warns about a name that matches nothing: make that an error, and check what streaming needs is on.
+if grep -i 'did not match anything' "$WORK/configure.log"; then
+    echo "A component above does not exist in this ffmpeg." >&2
+    exit 1
+fi
+for wanted in CONFIG_SCHANNEL CONFIG_RTMPS_PROTOCOL CONFIG_TLS_PROTOCOL CONFIG_FLV_MUXER CONFIG_TEE_MUXER CONFIG_FIFO_MUXER; do
+    # Libraries are in config.h, components (protocols, muxers) in config_components.h.
+    cat config.h config_components.h | grep -q "^#define $wanted 1" || { echo "$wanted is not enabled" >&2; exit 1; }
+done
 make -s -j"$JOBS" >/dev/null
 make -s install >/dev/null
 

@@ -29,6 +29,7 @@ grably-dev effects-test [--keep]                                                
 grably-dev export --sample --keep 1-3,5-8.5 [--format gif] [--height 720]          # trim export: length, sound, size and frame-exact cuts (or a video file)
 grably-dev window-test | recovery-test | ocr --selftest                            # a window resized, minimised and closed; a killed recording saved; OCR in five looks
 grably-dev devices [--hold-camera [--camera <name>]]                               # every real microphone and camera opens and delivers; a camera held by another process still works
+grably-dev stream-test [--drop] [--no-local] | --url <rtmp> --key <key>            # live stream to a local RTMP listener: codecs, keyframes, sync, reconnect, local copy, key never logged
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/readme-images.ps1         # re-render the README screenshots (docs/images) with --ui-snapshot
 ```
 

@@ -62,6 +62,8 @@ These scripts click and type, so nobody may use the PC while they run. See [test
   - with 1.0.1 running, start this version: the dialog explains how to quit the old copy from its tray icon, and Yes opens the old copy
 - [ ] **Start with Windows after switching copies** (#31): turn it on in one Release copy, run another Release copy from a different folder, sign out and in: the copy run last starts, and its log names the rewritten entry
 - [ ] **Installer:** a normal (not silent) Setup.exe shows the SmartScreen prompt, then Grably opens its Library (#22)
+- [ ] **Live stream to YouTube** (#36): with a real key and the stream set to Unlisted, `grably-dev stream-test --url rtmps://a.rtmps.youtube.com/live2 --key <key> --seconds 60` goes live, and YouTube Studio shows the picture and the beeps, with no warning about the keyframe interval or the codec. Pull the network cable for 10 seconds mid-stream: Studio shows the stream coming back, and the log says reconnecting, then live.
+- [ ] **Streaming real screen content** (#36): the bitrate stays near the quality's rate with a busy screen (a video playing). The test pattern is too simple to fill it: about 25 kb/s of the 3000 asked for.
 
 ## 3. Hardware this machine lacks
 

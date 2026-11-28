@@ -62,6 +62,11 @@ internal sealed class AudioTrackWriter : IDisposable
     /// <summary>Write silence instead of what is captured (the microphone's mute button).</summary>
     public bool Muted { get; set; }
 
+    /// <summary>For a live stream: where the track's sound also goes, at its place on the timeline, as track <see cref="MixerTrack"/>.</summary>
+    public LiveAudioMixer? Mixer { get; set; }
+
+    public int MixerTrack { get; set; }
+
     /// <summary>Takes one captured packet. Safe to call from the capture thread.</summary>
     /// <param name="capturedAt">The packet's capture time in 100-ns performance-counter ticks.</param>
     public void Write(ReadOnlySpan<byte> data, bool silent, long capturedAt)
@@ -92,11 +97,13 @@ internal sealed class AudioTrackWriter : IDisposable
             var kept = data[(skip * AudioTrackFormat.BytesPerFrame)..(frames * AudioTrackFormat.BytesPerFrame)];
             if (silent || Muted)
             {
-                WriteSilence(kept.Length);
+                WriteSilence(kept.Length); // the live mix needs nothing: a track that writes nothing adds silence
             }
             else
             {
                 _file.Write(kept);
+                var keptFrames = kept.Length / AudioTrackFormat.BytesPerFrame;
+                Mixer?.Write(MixerTrack, _timeline.FramesWritten - keptFrames, System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(kept));
             }
         }
     }

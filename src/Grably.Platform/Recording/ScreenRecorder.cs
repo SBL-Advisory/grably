@@ -68,6 +68,13 @@ public sealed record RecorderOptions
 
     /// <summary>Where the session folder (session.json and the Matroska intermediate) is created.</summary>
     public required string SessionsFolder { get; init; }
+
+    /// <summary>
+    /// Stream live as well (or instead, when <see cref="StreamTarget.KeepLocalCopy"/> is false): H.264 at the target's
+    /// constant bitrate. The caller sets <see cref="FrameRate"/> and <see cref="MaxHeight"/> from the stream quality.
+    /// A live stream cannot be paused.
+    /// </summary>
+    public StreamTarget? Stream { get; init; }
 }
 
 /// <summary>A pointer position, and optionally a click or a key, at a recording time (the effects test's input).</summary>
@@ -128,6 +135,9 @@ public sealed class ScreenRecorder : IAsyncDisposable
     private long _droppedAtStart;
     private double _composeMilliseconds;
     private string? _error;
+    private LiveAudioFeed? _feed;
+    private StreamHealth? _health;
+    private Thread? _progressThread;
 
     private ScreenRecorder(
         RecorderOptions options, ILogger logger, GraphicsDevice gpu, ScreenCaptureSource? source, FrameCompositor compositor,
@@ -197,8 +207,32 @@ public sealed class ScreenRecorder : IAsyncDisposable
     /// <summary>Audio tracks that could not be started (no microphone, for example); the recording goes on without them.</summary>
     public IReadOnlyList<string> Warnings { get; private init; } = [];
 
-    /// <summary>Freezes the recording: no frames, and audio captured meanwhile is left out.</summary>
-    public void Pause() => _clock.Pause();
+    /// <summary>How the live stream is doing, or null when not streaming.</summary>
+    public StreamState? StreamState => _health?.State;
+
+    /// <summary>The last problem ffmpeg reported about the live stream (the key masked), for the control bar.</summary>
+    public string? StreamProblem => _health?.LastProblem;
+
+    /// <summary>Failed connection attempts since the stream was last live; many without ever being live suggests a wrong key.</summary>
+    public int StreamFailuresSinceLive => _health?.FailuresSinceLive ?? 0;
+
+    /// <summary>The stream has been live at least once.</summary>
+    public bool StreamWasLive => _health?.WasLive ?? false;
+
+    /// <summary>The live stream's state changed (raised on a background thread).</summary>
+    public event EventHandler<StreamState>? StreamStateChanged;
+
+    /// <summary>
+    /// Freezes the recording: no frames, and audio captured meanwhile is left out. Ignored while streaming: a live
+    /// stream's time cannot stand still.
+    /// </summary>
+    public void Pause()
+    {
+        if (_options.Stream is null)
+        {
+            _clock.Pause();
+        }
+    }
 
     public void Resume() => _clock.Resume();
 
@@ -219,6 +253,11 @@ public sealed class ScreenRecorder : IAsyncDisposable
     /// <exception cref="InvalidOperationException">Nothing to record, or no encoder works at any size.</exception>
     public static async Task<ScreenRecorder> StartAsync(RecorderOptions options, EncoderProbe probe, ILogger logger, CancellationToken cancellationToken = default)
     {
+        if (options.Stream is not null && options.Encoder is { Codec: not "h264" } forced)
+        {
+            throw new ArgumentException($"A live stream needs an H.264 encoder, not {forced.Name}.", nameof(options));
+        }
+
         var gpu = GraphicsDevice.Create();
         ScreenCaptureSource? source = null;
         FrameCompositor? compositor = null;
@@ -268,34 +307,76 @@ public sealed class ScreenRecorder : IAsyncDisposable
             var relay = new WarningRelay();
             List<(AudioTrackWriter Writer, IAudioSource Source)> audio = [];
             FfmpegProcess? ffmpeg = null;
+            LiveAudioFeed? feed = null;
             try
             {
                 List<string> warnings;
                 (audio, warnings) = StartAudio(options, folder, clock, logger, relay.Raise);
                 session = session with { AudioTracks = audio.Select(a => a.Writer.FileName).ToList() };
                 session.Save(folder);
-                ffmpeg = FfmpegProcess.Start(
-                    options.Ffmpeg,
-                    FfmpegArguments.Encode(encoder, compositor.OutputFormat, width, height, options.FrameRate, options.Quality, Path.Combine(folder, RecordingSession.VideoFileName)),
-                    withInput: true);
+                var video = Path.Combine(folder, RecordingSession.VideoFileName);
+                StreamHealth? health = null;
+                if (options.Stream is { } stream)
+                {
+                    var mixer = new LiveAudioMixer(audio.Count, AudioTrackFormat.Channels);
+                    for (var i = 0; i < audio.Count; i++)
+                    {
+                        audio[i].Writer.Mixer = mixer;
+                        audio[i].Writer.MixerTrack = i;
+                    }
+
+                    health = new StreamHealth();
+                    feed = new LiveAudioFeed(mixer, clock, logger);
+                    ffmpeg = FfmpegProcess.Start(
+                        options.Ffmpeg,
+                        FfmpegArguments.Stream(encoder, compositor.OutputFormat, width, height, options.FrameRate, stream, feed.PipePath, stream.KeepLocalCopy ? video : null),
+                        withInput: true,
+                        withOutput: true,
+                        secrets: [stream.Key, stream.Url],
+                        onErrorLine: line => relay.StreamLine(line));
+                    logger.LogInformation(
+                        "Streaming to {Server} at {Kbps} kb/s{Local}", Secrets.Redact(stream.Server, [stream.Key]), stream.VideoKbps,
+                        stream.KeepLocalCopy ? ", keeping a local copy" : string.Empty);
+                }
+                else
+                {
+                    ffmpeg = FfmpegProcess.Start(
+                        options.Ffmpeg,
+                        FfmpegArguments.Encode(encoder, compositor.OutputFormat, width, height, options.FrameRate, options.Quality, video),
+                        withInput: true);
+                }
+
                 logger.LogInformation(
                     "Recording {Target} from {SourceWidth}x{SourceHeight} as {Width}x{Height} at {Fps} fps with {Encoder} ({Format})",
                     options.Target?.LogDescription ?? "test pattern", sourceWidth, sourceHeight, width, height, options.FrameRate, encoder.Name,
                     compositor.OutputFormat);
 
-                var recorder = new ScreenRecorder(options, logger, gpu, source, compositor, ffmpeg, session, folder, clock, audio) { Warnings = warnings };
+                var recorder = new ScreenRecorder(options, logger, gpu, source, compositor, ffmpeg, session, folder, clock, audio)
+                {
+                    Warnings = warnings,
+                    _feed = feed,
+                    _health = health,
+                };
                 relay.Target = recorder;
                 recorder.StartEffects(warnings);
                 recorder._clock.Start(); // audio is already running, so it is ready at zero
                 recorder._silence = new Timer(_ => recorder.PadSilence(), null, 500, 500);
                 recorder._composeThread.Start();
                 recorder._writeThread.Start();
+                if (feed is not null)
+                {
+                    feed.Start();
+                    recorder._progressThread = new Thread(recorder.ReadProgress) { Name = "Grably stream progress", IsBackground = true };
+                    recorder._progressThread.Start();
+                }
+
                 return recorder;
             }
             catch
             {
                 // Never leave an orphaned ffmpeg, or a session that crash recovery would take for an interrupted recording.
                 ffmpeg?.Dispose();
+                feed?.Dispose();
                 StopAudio(audio);
                 (session with { State = SessionState.Failed }).Save(folder);
                 throw;
@@ -324,10 +405,17 @@ public sealed class ScreenRecorder : IAsyncDisposable
         _silence?.Dispose();
         _input?.Dispose();
         StopAudio(_audio, _pacer.Duration);
-
-        if (!await _ffmpeg.WaitAsync(TimeSpan.FromSeconds(60)))
+        if (_feed is { } feed && !await Task.Run(() => feed.Finish(_pacer.Duration, TimeSpan.FromSeconds(15))))
         {
-            _error ??= "ffmpeg did not finish the file in time.";
+            _logger.LogWarning("The stream's sound could not be finished in time");
+        }
+
+        // A stream that cannot reach the server holds ffmpeg's end in the fifo's queue; the local copy is written as it
+        // goes (crash-safe Matroska), so a shorter wait loses nothing of it.
+        if (!await _ffmpeg.WaitAsync(TimeSpan.FromSeconds(_options.Stream is null ? 60 : 20)))
+        {
+            _error ??= _options.Stream is null ? "ffmpeg did not finish the file in time." : null;
+            _logger.LogWarning("ffmpeg did not finish in time and was stopped");
         }
         else if (_ffmpeg.ExitCode != 0)
         {
@@ -365,7 +453,9 @@ public sealed class ScreenRecorder : IAsyncDisposable
         _silence?.Dispose();
         _input?.Dispose();
         StopAudio(_audio);
+        _feed?.Dispose();
         _ffmpeg.Dispose();
+        _progressThread?.Join(TimeSpan.FromSeconds(2));
         _source?.Dispose(); // before the device: a late capture callback must find the source closed
         lock (_gpu.Lock)
         {
@@ -431,7 +521,7 @@ public sealed class ScreenRecorder : IAsyncDisposable
                 continue; // this limit changes nothing
             }
 
-            var encoder = options.Encoder ?? await probe.ChooseAsync(width, height, cancellationToken);
+            var encoder = options.Encoder ?? await probe.ChooseAsync(width, height, cancellationToken, options.Stream?.VideoKbps);
             if (encoder is not null)
             {
                 return (width, height, encoder);
@@ -787,6 +877,58 @@ public sealed class ScreenRecorder : IAsyncDisposable
         public ScreenRecorder? Target { get; set; }
 
         public void Raise(string message) => Target?.Warning?.Invoke(Target, message);
+
+        /// <summary>An ffmpeg error-output line of a stream (already masked); lines before the recorder exists are start-up chatter.</summary>
+        public void StreamLine(string line) => Target?.OnStreamLine(line);
+    }
+
+    private void OnStreamLine(string line)
+    {
+        if (_health is { } health && health.OnLine(line))
+        {
+            ReportStreamState(health);
+        }
+    }
+
+    private void ReportStreamState(StreamHealth health)
+    {
+        var state = health.State;
+        if (state is Grably.Core.Recording.StreamState.Live)
+        {
+            _logger.LogInformation("The stream is live");
+        }
+        else
+        {
+            _logger.LogWarning("The stream is {State}: {Problem}", state, health.LastProblem); // masked by FfmpegProcess
+        }
+
+        StreamStateChanged?.Invoke(this, state);
+    }
+
+    /// <summary>Reads ffmpeg's progress reports (<c>key=value</c> lines, one block a second) for the stream's health.</summary>
+    private void ReadProgress()
+    {
+        try
+        {
+            // The tee muxer has no size of its own, so ffmpeg's bitrate and total_size are N/A: only the time is used.
+            using var reader = new StreamReader(_ffmpeg.Output);
+            var outTime = TimeSpan.Zero;
+            while (reader.ReadLine() is { } line)
+            {
+                if (line.StartsWith("out_time_us=", StringComparison.Ordinal) && long.TryParse(line.AsSpan(12), out var micros))
+                {
+                    outTime = TimeSpan.FromTicks(micros * 10);
+                }
+                else if (line.StartsWith("progress=", StringComparison.Ordinal) && _health is { } health && health.OnProgress(outTime))
+                {
+                    ReportStreamState(health);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            // ffmpeg ended or was killed.
+        }
     }
 
     private void Fail(string error)

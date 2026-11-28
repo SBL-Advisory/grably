@@ -33,7 +33,8 @@ else {
     # The image is pinned by digest (the same one as in .github/workflows), so its compilers cannot change under the
     # same script.
     $image = 'ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b'
-    docker run --rm -v "${PSScriptRoot}:/build:ro" -v "${built}:/out" $image bash /build/build.sh /out
+    # Named, so a stuck build can be stopped by name (docker stop grably-ffmpeg-build) without touching other containers.
+    docker run --rm --name grably-ffmpeg-build -v "${PSScriptRoot}:/build:ro" -v "${built}:/out" $image bash /build/build.sh /out
     if ($LASTEXITCODE) { throw "The ffmpeg build failed (exit code $LASTEXITCODE)" }
 }
 

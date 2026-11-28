@@ -21,6 +21,12 @@ Each milestone is one GitHub issue and one stacked PR (each branch starts from t
 - [x] Release 1.0.0 - issue #26 (release notes in `docs/release-notes/`, tag `v1.0.0`)
 - [x] Release 1.0.2 - issue #32 (SBL colours and credit #28, another copy of Grably #30; tag `v1.0.2`)
 
+After v1 (stacked PRs, like the milestones):
+
+- [x] The default microphone and a camera a call is using - issue #34, PR #35
+- [x] Live streaming engine (RTMP, live sound mix, ffmpeg with networking) - issue #36
+- [ ] Go live on YouTube from the app (stream key, Settings, pre-live bar, live control bar)
+
 ## Implementation notes
 
 Decisions made while building, which take precedence over the plan text below:
@@ -205,6 +211,18 @@ Decisions made while building, which take precedence over the plan text below:
   - **README:** screenshots rendered by Grably itself (`--ui-snapshot LibraryShowcase|Editor|Trim`, `tools/readme-images.ps1`), never from the screen.
   - **Encoders above 4096 px:** on this Intel machine QSV H.264 fails, and Grably picks Media Foundation's software H.264 before hardware HEVC, as planned. Whether it keeps up on a real 5K monitor is on the checklist; `bench --pattern` cannot tell, because its own GPU work is the limit at that size.
   - **Measured with a projector driver active:** recording was much slower (12 to 25 fps at 1920x1200) than in M6, with the old ffmpeg as well. This is on the checklist rather than changed.
+
+- **Live streaming to YouTube (after v1).** Decided with the user on 2026-11-28: the user pastes a **stream key** from YouTube Studio (no Google sign-in, so no Google Cloud project or app verification), and a local copy is saved by default, with a switch to turn it off.
+  - **Engine (#36):**
+    - One encode, split by ffmpeg's `tee` muxer into the stream (FLV with AAC over RTMP or RTMPS) and the usual video-only Matroska file (`FfmpegArguments.Stream`). The local copy of a live session therefore has the stream's bitrate.
+    - The stream goes through the `fifo` muxer: packets queue on its own thread and are dropped rather than waited for, and it reconnects every 2 s after any error with no limit (`-fifo_options` at tee level, `use_fifo=1` only on the stream). The encoder and the local copy never wait for the network, and `onfail=ignore` keeps the local copy going if the stream fails for good. `tee` reads its output list with escapes, so the local path is written with forward slashes.
+    - Live encoder settings (`VideoEncoder.LiveOptions`): constant bitrate, a keyframe every 2 s, no B-frames, H.264 only. The probe tests the live settings, and HEVC is never picked for a stream. Qualities (`StreamQuality`): 720p30 at 4 Mb/s, 1080p30 at 6 Mb/s, 1080p60 at 9 Mb/s.
+  - **Live sound:** each `AudioTrackWriter` also hands its timeline-placed samples to `LiveAudioMixer`. `LiveAudioFeed` writes the mix 200 ms behind the clock to a named pipe that ffmpeg reads as raw 48 kHz stereo float, so sample N is recording time N / 48000, like frame N at N / fps. The track files are unchanged, so the local copy is muxed at stop as before. A muted microphone or silent PC adds silence, so the stream always has sound.
+  - **Health (`StreamHealth`):** ffmpeg says nothing when RTMP publishing starts. So the stream counts as live once TCP has connected ("Successfully connected", verbose level) and 2 s of output have gone by without an error. Errors and the fifo's "Recovery failed" mean reconnecting, and "Recovery successful" means live again. Output alone proves nothing, since the fifo queues while connecting. With `tee`, ffmpeg reports no bitrate. YouTube accepts the connection for a wrong key and closes it at publish, so many failures without ever going live point to the key (`FailuresSinceLive`).
+  - **Pause** is ignored while streaming: a live stream's time cannot stand still. Mute still works.
+  - **The key never reaches a log:** `FfmpegProcess` masks secrets in every error-output line before keeping or passing it on (ffmpeg prints the URL in several places). `stream-test` checks every log line.
+  - **ffmpeg build** `grably-ffmpeg-9.0.2-2` adds `--enable-network --enable-schannel`, the protocols `tcp,tls,rtmp,rtmps`, the muxers `flv,tee,fifo` and the `flv` demuxer (for the local check). It still imports only Windows DLLs. `build.sh` now fails when configure ignores a component name or a streaming component is off. Component flags are in `config_components.h`, not `config.h`.
+  - **Checked:** `grably-dev stream-test` streams to a local RTMP listener: H.264 and AAC, 2 s keyframes, sync within 15 ms, and a complete local copy. `--drop` kills the server mid-stream: reconnecting, then live again, and the local copy has no gap. `--no-local` writes no local file. RTMPS through Schannel to YouTube's ingest completes TLS and the RTMP handshake; YouTube then refuses a made-up key at publish.
 
 ## The plan
 

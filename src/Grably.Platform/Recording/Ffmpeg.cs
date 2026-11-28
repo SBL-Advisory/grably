@@ -73,7 +73,8 @@ public static class FfmpegLocator
 
 /// <summary>
 /// One ffmpeg process. Its error output is always drained on another thread (a full pipe would stall ffmpeg) and
-/// the last lines kept for the log. Arguments are passed as a list, never joined by hand.
+/// the last lines kept for the log. Arguments are passed as a list, never joined by hand. Secrets given at the start
+/// (a stream key) are masked in every line before it is kept or passed on.
 /// </summary>
 public sealed class FfmpegProcess : IDisposable
 {
@@ -82,17 +83,20 @@ public sealed class FfmpegProcess : IDisposable
     private readonly Process _process;
     private readonly ConcurrentQueue<string> _errors = new();
 
-    private FfmpegProcess(Process process)
+    private FfmpegProcess(Process process, IReadOnlyList<string>? secrets, Action<string>? onErrorLine)
     {
         _process = process;
         _process.ErrorDataReceived += (_, e) =>
         {
-            if (e.Data is { Length: > 0 } line)
+            if (e.Data is { Length: > 0 } raw)
             {
+                var line = Secrets.Redact(raw, secrets);
                 _errors.Enqueue(line);
                 while (_errors.Count > KeptLines && _errors.TryDequeue(out string? _))
                 {
                 }
+
+                onErrorLine?.Invoke(line);
             }
         };
         _process.BeginErrorReadLine();
@@ -112,7 +116,11 @@ public sealed class FfmpegProcess : IDisposable
     public Stream Output => _process.StandardOutput.BaseStream;
 
     /// <param name="withOutput">Read stdout through <see cref="Output"/> (progress, piped images).</param>
-    public static FfmpegProcess Start(string exe, IReadOnlyList<string> arguments, bool withInput, bool withOutput = false)
+    /// <param name="secrets">Text to mask in the error output (a stream key, so it never reaches a log).</param>
+    /// <param name="onErrorLine">Called on a background thread with each error-output line, already masked.</param>
+    public static FfmpegProcess Start(
+        string exe, IReadOnlyList<string> arguments, bool withInput, bool withOutput = false,
+        IReadOnlyList<string>? secrets = null, Action<string>? onErrorLine = null)
     {
         var info = new ProcessStartInfo(exe)
         {
@@ -129,7 +137,7 @@ public sealed class FfmpegProcess : IDisposable
         }
 
         var process = Process.Start(info) ?? throw new InvalidOperationException($"{exe} did not start.");
-        return new FfmpegProcess(process);
+        return new FfmpegProcess(process, secrets, onErrorLine);
     }
 
     /// <summary>Runs ffmpeg (or ffprobe) to the end. Kills it after <paramref name="timeout"/>.</summary>
@@ -192,12 +200,14 @@ public sealed class FfmpegProcess : IDisposable
 public sealed class EncoderProbe(string ffmpeg, ILogger? logger = null)
 {
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(20);
-    private readonly ConcurrentDictionary<(int, int), VideoEncoder?> _chosen = new();
+    private readonly ConcurrentDictionary<(int Width, int Height, bool Live), VideoEncoder?> _chosen = new();
 
     /// <summary>The first candidate that encodes at this size, or null when none does.</summary>
-    public async Task<VideoEncoder?> ChooseAsync(int width, int height, CancellationToken cancellationToken = default)
+    /// <param name="liveKbps">For a live stream: only H.264 encoders, tested with the live rate control at this bitrate.</param>
+    public async Task<VideoEncoder?> ChooseAsync(int width, int height, CancellationToken cancellationToken = default, int? liveKbps = null)
     {
-        if (_chosen.TryGetValue((width, height), out var known))
+        var live = liveKbps is not null;
+        if (_chosen.TryGetValue((width, height, live), out var known))
         {
             return known;
         }
@@ -205,19 +215,19 @@ public sealed class EncoderProbe(string ffmpeg, ILogger? logger = null)
         // An encoder that works at one ordinary size works at another; only very large frames (over 4096 pixels,
         // where NVENC H.264 stops) need their own test.
         if (width <= 4096 && height <= 4096
-            && _chosen.FirstOrDefault(c => c.Value is not null && c.Key.Item1 <= 4096 && c.Key.Item2 <= 4096).Value is { } usual)
+            && _chosen.FirstOrDefault(c => c.Value is not null && c.Key.Live == live && c.Key.Width <= 4096 && c.Key.Height <= 4096).Value is { } usual)
         {
             return usual;
         }
 
         var timedOut = false;
-        foreach (var encoder in VideoEncoders.Candidates)
+        foreach (var encoder in VideoEncoders.Candidates.Where(e => !live || e.Codec == "h264"))
         {
-            var (code, errors) = await FfmpegProcess.RunAsync(ffmpeg, FfmpegArguments.Probe(encoder, width, height), Limit, cancellationToken);
+            var (code, errors) = await FfmpegProcess.RunAsync(ffmpeg, FfmpegArguments.Probe(encoder, width, height, liveKbps), Limit, cancellationToken);
             if (code == 0)
             {
-                logger?.LogInformation("Encoder for {Width}x{Height}: {Encoder}", width, height, encoder.Name);
-                _chosen[(width, height)] = encoder;
+                logger?.LogInformation("Encoder for {Width}x{Height}{Live}: {Encoder}", width, height, live ? " (live stream)" : string.Empty, encoder.Name);
+                _chosen[(width, height, live)] = encoder;
                 return encoder;
             }
 
@@ -227,7 +237,7 @@ public sealed class EncoderProbe(string ffmpeg, ILogger? logger = null)
 
         if (!timedOut)
         {
-            _chosen[(width, height)] = null; // a definite answer; a slow machine gets another try next time
+            _chosen[(width, height, live)] = null; // a definite answer; a slow machine gets another try next time
         }
 
         return null;
