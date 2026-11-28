@@ -67,6 +67,9 @@
             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                 <ui:Button Margin="0,0,8,0" Appearance="Primary" Content="Capture" Icon="{ui:SymbolIcon Screenshot24}" Command="{Binding CaptureRegionCommand}" />
                 <ui:Button Margin="0,0,8,0" Content="Record" Icon="{ui:SymbolIcon Record24}" Command="{Binding RecordCommand}" />
+                <!-- Only once a stream key is saved in Settings > Live streaming -->
+                <ui:Button Margin="0,0,8,0" Content="Go live" Icon="{ui:SymbolIcon Live24}" Command="{Binding GoLiveCommand}"
+                           ToolTip="{Binding GoLiveTip}" Visibility="{Binding CanGoLive, Converter={StaticResource Visible}}" />
                 <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon Settings24}" ToolTip="Settings" Command="{Binding OpenSettingsCommand}" />
             </StackPanel>
         </Grid>

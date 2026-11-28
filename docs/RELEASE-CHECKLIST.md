@@ -66,6 +66,7 @@ These scripts click and type, so nobody may use the PC while they run. See [test
 - [ ] **Live stream to YouTube** (#36): with a real key and the stream set to Unlisted, `grably-dev stream-test --url rtmps://a.rtmps.youtube.com/live2 --key <key> --seconds 60` goes live, and YouTube Studio shows the picture and the beeps, with no warning about the keyframe interval or the codec. Pull the network cable for 10 seconds mid-stream: Studio shows the stream coming back, and the log says reconnecting, then live.
 - [ ] **Go live from the app on a real channel** (#38):
   - paste the key in Settings > Live streaming, Save, reopen Settings: it says "Saved" and never shows the key
+  - the Library shows a Go live button once the key is saved, and it goes away after Remove (switch back to the Library to see it change); the button starts the same flow as the tray item
   - tray > Go live on YouTube, pick a screen, Go live: the bar goes Connecting, then LIVE, and YouTube Studio shows the stream
   - mute the microphone mid-stream: the stream goes silent
   - press the Record hotkey while live: Grably asks before ending the stream, and No keeps it going
