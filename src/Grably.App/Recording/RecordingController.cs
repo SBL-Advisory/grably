@@ -40,9 +40,18 @@ public enum RecordingState
 /// </summary>
 public sealed class RecordingController(
     ScreenshotService screenshots, SettingsStore settings, AppPaths paths, HotkeyController hotkeys, GlobalHotkeyService globalHotkeys,
-    TrayIconController tray, LibraryService library, Trim.TrimService trims, UserNotifications notifications, ILogger<RecordingController> logger)
+    TrayIconController tray, LibraryService library, Trim.TrimService trims, UserNotifications notifications, StreamKeyStore streamKeys,
+    ILogger<RecordingController> logger)
 {
     private static readonly Core.Hotkeys.HotkeyGesture Escape = Core.Hotkeys.HotkeyGesture.Parse("Esc");
+
+    /// <summary>Refused this many times without ever going live, the stream key (or the channel) is the likely cause.</summary>
+    private const int RefusalsBeforeKeyHint = 3;
+
+    private bool _live;
+    private bool _keepLocalCopy = true;
+    private bool _keyHintShown;
+    private StreamState? _shownStreamState;
 
     private EncoderProbe? _probe;
     private ScreenRecorder? _recorder;
@@ -62,15 +71,25 @@ public sealed class RecordingController(
 
     public event EventHandler? StateChanged;
 
-    /// <summary>The Record hotkey and button: start when idle, stop and save when recording.</summary>
-    public async Task ToggleAsync()
+    /// <summary>
+    /// The Record hotkey and button: start when idle, stop and save when recording. With <paramref name="live"/>
+    /// (Go live), a start streams instead, and a second Go live ends the stream. Record pressed during a live stream
+    /// asks first: it is an easy key to hit by accident, and ending a public stream cannot be undone.
+    /// </summary>
+    public async Task ToggleAsync(bool live = false)
     {
         switch (State)
         {
             case RecordingState.Idle:
-                await StartAsync();
+                await StartAsync(live);
                 break;
             case RecordingState.Recording or RecordingState.Paused:
+                if (_live && !live
+                    && MessageBox.Show("You are live. End the stream?", "Grably", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                {
+                    return;
+                }
+
                 await StopAsync(save: true);
                 break;
             case RecordingState.Finishing:
@@ -87,6 +106,12 @@ public sealed class RecordingController(
         // A pause hotkey that arrives while stopping or preparing must not touch the recorder or the state.
         if (_recorder is null || _stopping || State is not (RecordingState.Recording or RecordingState.Paused))
         {
+            return;
+        }
+
+        if (_live)
+        {
+            notifications.Show("A live stream cannot be paused. Mute the microphone, or end the stream.");
             return;
         }
 
@@ -141,14 +166,31 @@ public sealed class RecordingController(
         }
     }
 
-    private async Task StartAsync()
+    private async Task StartAsync(bool live)
     {
+        string? streamKey = null;
+        if (live)
+        {
+            // AppCommands.GoLive checks first and opens Settings; this guards every other way in.
+            streamKey = streamKeys.Load();
+            if (StreamTarget.Problem(settings.Current.Streaming.Server, streamKey) is { } problem)
+            {
+                notifications.Show($"Live streaming: {problem} (Settings > Live streaming)");
+                return;
+            }
+        }
+
+        _live = live;
+        _keyHintShown = false;
+        _shownStreamState = null;
         SetState(RecordingState.Preparing);
         try
         {
             PickedArea? picked = null;
             await screenshots.RunExclusiveAsync(async () =>
-                picked = await screenshots.PickAreaAsync("Drag the area to record, or click a window or a screen. Esc cancels."));
+                picked = await screenshots.PickAreaAsync(live
+                    ? "Drag the area to stream, or click a window or a screen. Esc cancels."
+                    : "Drag the area to record, or click a window or a screen. Esc cancels."));
             if (picked is null)
             {
                 SetState(RecordingState.Idle);
@@ -168,14 +210,17 @@ public sealed class RecordingController(
             }
 
             var options = settings.Current.Recording;
+            var streaming = settings.Current.Streaming;
+            var (liveHeight, liveFps, liveKbps) = StreamQualities.Of(streaming.Quality);
             _frame = new RegionFrameWindow(area);
             _frame.Show();
             var preRecord = _preRecord = new PreRecordWindow(
                 area, monitor.WorkArea,
                 new PreRecordChoice(
                     options.RecordSystemAudio, options.RecordMicrophone, options.FrameRate, options.ShowEffects, options.WebcamEnabled,
-                    options.MicrophoneDeviceId, options.WebcamDeviceId),
-                logger);
+                    options.MicrophoneDeviceId, options.WebcamDeviceId, KeepLocalCopy: streaming.KeepLocalCopy),
+                logger,
+                live);
             preRecord.CameraChanged += (_, on) =>
             {
                 if (on)
@@ -206,11 +251,14 @@ public sealed class RecordingController(
                 return;
             }
 
-            Remember(choice);
+            Remember(choice, live);
+            _keepLocalCopy = !live || choice.KeepLocalCopy;
             var ffmpeg = FfmpegLocator.Find();
             _probe ??= new EncoderProbe(ffmpeg, logger);
-            var (width, height) = OutputSize.For(area.Width, area.Height, options.MaxHeight);
-            var warmUp = _probe.ChooseAsync(width, height); // during the countdown, so recording starts the moment it ends
+            var maxHeight = live ? liveHeight : options.MaxHeight;
+            var frameRate = live ? liveFps : choice.FrameRate;
+            var (width, height) = OutputSize.For(area.Width, area.Height, maxHeight);
+            var warmUp = _probe.ChooseAsync(width, height, liveKbps: live ? liveKbps : null); // during the countdown, so recording starts the moment it ends
             if (options.ShowCountdown && !await CountdownAsync(area))
             {
                 CloseChrome();
@@ -234,9 +282,10 @@ public sealed class RecordingController(
                 new RecorderOptions
                 {
                     Target = _target,
-                    FrameRate = choice.FrameRate,
+                    FrameRate = frameRate,
                     Quality = options.Quality,
-                    MaxHeight = options.MaxHeight,
+                    MaxHeight = maxHeight,
+                    Stream = live ? new StreamTarget(streaming.Server, streamKey!, liveKbps, choice.KeepLocalCopy) : null,
                     SystemAudio = choice.SystemAudio,
                     SystemAudioDeviceId = options.SystemAudioDeviceId,
                     Microphone = choice.Microphone,
@@ -260,6 +309,19 @@ public sealed class RecordingController(
             _recorder.Warning += (_, message) => Application.Current?.Dispatcher.BeginInvoke(() => notifications.Show(message));
 
             var recorder = _recorder;
+            if (live)
+            {
+                // Raised on ffmpeg's reader threads, possibly after the stop: only the running recorder's state counts.
+                _recorder.StreamStateChanged += (_, state) => Application.Current?.Dispatcher.BeginInvoke(() =>
+                {
+                    if (_recorder == recorder && !_stopping)
+                    {
+                        OnStreamState(recorder, state);
+                    }
+                });
+                notifications.Show("Going live. Your stream shows in YouTube Studio within about 20 seconds.");
+            }
+
             void OnSourceClosed() => Application.Current?.Dispatcher.BeginInvoke(async () =>
             {
                 if (_recorder != recorder || _stopping)
@@ -267,8 +329,10 @@ public sealed class RecordingController(
                     return; // already stopping (Stop or Discard came first): nothing was saved because of the close
                 }
 
-                notifications.Show("The window being recorded was closed, so the recording was saved.");
-                await StopAsync(save: true);
+                notifications.Show(!_live ? "The window being recorded was closed, so the recording was saved."
+                    : _keepLocalCopy ? "The window being streamed was closed, so the stream ended and the recording was saved."
+                    : "The window being streamed was closed, so the stream ended.");
+                await StopAsync(save: true, quiet: true);
             });
             _recorder.SourceClosed += (_, _) => OnSourceClosed();
             if (_recorder.IsSourceClosed)
@@ -278,8 +342,10 @@ public sealed class RecordingController(
 
             _recorder.Failed += (_, error) => Application.Current?.Dispatcher.BeginInvoke(async () =>
             {
-                notifications.Show("Recording stopped because of a problem; what was recorded is being saved.");
-                await StopAsync(save: true);
+                notifications.Show(!_live ? "Recording stopped because of a problem; what was recorded is being saved."
+                    : _keepLocalCopy ? "The stream stopped because of a problem; what was recorded is being saved."
+                    : "The stream stopped because of a problem.");
+                await StopAsync(save: true, quiet: true);
             });
 
             if (_target.Crop is null)
@@ -287,7 +353,7 @@ public sealed class RecordingController(
                 CloseFrame(); // a whole screen or a window needs no outline
             }
 
-            _bar = new RecordingControlBar(area, monitor.WorkArea, choice.Microphone && _recorder.Warnings.Count == 0);
+            _bar = new RecordingControlBar(area, monitor.WorkArea, choice.Microphone && _recorder.Warnings.Count == 0, live);
             _bar.PauseClicked += (_, _) => TogglePause();
             _bar.MuteClicked += (_, _) =>
             {
@@ -348,7 +414,10 @@ public sealed class RecordingController(
             return false;
         }
 
-        if (MessageBox.Show("A recording is running. Stop it, save it and quit?", "Grably", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+        var question = !_live ? "A recording is running. Stop it, save it and quit?"
+            : _keepLocalCopy ? "You are live. End the stream, save the recording and quit?"
+            : "You are live. End the stream and quit?";
+        if (MessageBox.Show(question, "Grably", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
         {
             return false;
         }
@@ -379,7 +448,8 @@ public sealed class RecordingController(
         }
     }
 
-    private async Task StopAsync(bool save)
+    /// <param name="quiet">The caller has already told the user why it stopped (no "The stream has ended" on top).</param>
+    private async Task StopAsync(bool save, bool quiet = false)
     {
         if (_recorder is not { } recorder || _stopping)
         {
@@ -394,10 +464,20 @@ public sealed class RecordingController(
         try
         {
             var result = await recorder.StopAsync();
-            if (!save)
+            if (_live)
+            {
+                logger.LogInformation("The stream ended after {Duration}", result.Duration);
+            }
+
+            if (!save || !_keepLocalCopy)
             {
                 DeleteSession(result.SessionFolder);
-                logger.LogInformation("Recording discarded");
+                logger.LogInformation(save ? "Stream ended; no recording was kept, as chosen" : "Recording discarded");
+                if (save && !quiet)
+                {
+                    notifications.Show("The stream has ended.");
+                }
+
                 return;
             }
 
@@ -518,17 +598,20 @@ public sealed class RecordingController(
 
     /// <summary>
     /// Saves the bar's choices for next time. A switch that Grably turned off because its device failed keeps its saved
-    /// value, so a passing problem (a call holding the camera) is not remembered as "off".
+    /// value, so a passing problem (a call holding the camera) is not remembered as "off". Going live, the frame rate
+    /// is the stream quality's and is not saved, but "Save a recording" is.
     /// </summary>
-    private void Remember(PreRecordChoice choice)
+    private void Remember(PreRecordChoice choice, bool live)
     {
         var current = settings.Current;
         var saved = current.Recording;
         var microphone = DeviceChoice.Remembered(saved.RecordMicrophone, choice.Microphone, choice.MicrophoneFailed);
         var camera = DeviceChoice.Remembered(saved.WebcamEnabled, choice.Camera, choice.CameraFailed);
+        var keepLocalCopy = live ? choice.KeepLocalCopy : current.Streaming.KeepLocalCopy;
         if (saved.RecordSystemAudio == choice.SystemAudio && saved.RecordMicrophone == microphone
             && saved.FrameRate == choice.FrameRate && saved.ShowEffects == choice.Effects && saved.WebcamEnabled == camera
-            && saved.MicrophoneDeviceId == choice.MicrophoneId && saved.WebcamDeviceId == choice.CameraId)
+            && saved.MicrophoneDeviceId == choice.MicrophoneId && saved.WebcamDeviceId == choice.CameraId
+            && current.Streaming.KeepLocalCopy == keepLocalCopy)
         {
             return;
         }
@@ -541,6 +624,7 @@ public sealed class RecordingController(
         changed.Recording.WebcamEnabled = camera;
         changed.Recording.MicrophoneDeviceId = choice.MicrophoneId;
         changed.Recording.WebcamDeviceId = choice.CameraId;
+        changed.Streaming.KeepLocalCopy = keepLocalCopy;
         try
         {
             settings.Save(changed);
@@ -551,8 +635,50 @@ public sealed class RecordingController(
         }
     }
 
+    /// <summary>
+    /// A live stream's state changed (on the UI thread): the bar shows it, and the user is told when it drops, comes
+    /// back or ends. Repeated refusals before ever going live point to the stream key.
+    /// </summary>
+    private void OnStreamState(ScreenRecorder recorder, StreamState state)
+    {
+        var keyHint = !recorder.StreamWasLive && recorder.StreamFailuresSinceLive >= RefusalsBeforeKeyHint
+            ? "YouTube is not accepting the stream. Check the stream key in Settings > Live streaming, and that live streaming is "
+              + "turned on for your channel (the first time, YouTube can take up to 24 hours)."
+            : null;
+        _bar?.ShowStream(state, keyHint ?? (state == StreamState.Reconnecting ? recorder.StreamProblem : null));
+        if (keyHint is not null && !_keyHintShown)
+        {
+            _keyHintShown = true;
+            notifications.Show(keyHint);
+        }
+
+        var before = _shownStreamState;
+        _shownStreamState = state;
+        switch (state)
+        {
+            case StreamState.Live when before == StreamState.Reconnecting:
+                notifications.Show("The stream is back.");
+                break;
+            case StreamState.Reconnecting when before == StreamState.Live:
+                notifications.Show(_keepLocalCopy
+                    ? "The stream lost its connection. Grably is reconnecting, and the recording goes on."
+                    : "The stream lost its connection. Grably is reconnecting.");
+                break;
+            case StreamState.Failed:
+                notifications.Show("The stream stopped because of a problem." + (_keepLocalCopy ? " The recording goes on." : string.Empty));
+                break;
+        }
+    }
+
     private void UpdateBar()
     {
+        // Refusals while already reconnecting change no state, so the key hint is also looked for on every tick.
+        if (_live && !_keyHintShown && _recorder is { StreamState: { } state, StreamWasLive: false } live
+            && live.StreamFailuresSinceLive >= RefusalsBeforeKeyHint)
+        {
+            OnStreamState(live, state);
+        }
+
         if (_recorder is { } recorder)
         {
             _bar?.Update(recorder.Elapsed, recorder.IsPaused, recorder.MicrophoneMuted);

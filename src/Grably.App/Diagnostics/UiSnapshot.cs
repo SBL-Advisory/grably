@@ -32,8 +32,11 @@ namespace Grably.App.Diagnostics;
 internal static class UiSnapshot
 {
     private const string Known =
-        "Library, LibraryShowcase, LibraryEmpty, Settings, SettingsConflict, Editor, Trim, PreRecord, PreRecordUnavailable, RecordingBar, "
-        + "OverlayHover, OverlayDrag, OverlayAdjust";
+        "Library, LibraryShowcase, LibraryEmpty, Settings, SettingsConflict, Editor, Trim, PreRecord, PreRecordUnavailable, PreLive, RecordingBar, "
+        + "LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust";
+
+    /// <summary>Tall enough for the whole Settings page in one image.</summary>
+    private const double SettingsHeight = 3150;
 
     /// <summary>Where recording windows are placed for snapshots: far off every screen.</summary>
     private static readonly PixelRect OffScreen = new(-30000, -30000, 1280, 720);
@@ -45,10 +48,19 @@ internal static class UiSnapshot
         return bar.Window;
     }
 
-    /// <summary>The pre-record bar; with <paramref name="failures"/>, as it looks when the microphone and camera failed.</summary>
-    private static Window SamplePreRecord(bool failures)
+    /// <summary>The live control bar: live and muted, or reconnecting with the reason in its tooltip.</summary>
+    private static Window SampleLiveBar(bool reconnecting)
     {
-        var bar = new Recording.PreRecordWindow(OffScreen, OffScreen, new Recording.PreRecordChoice(true, true, 30, Camera: failures));
+        var bar = new Recording.RecordingControlBar(OffScreen, OffScreen, microphone: true, live: true);
+        bar.Update(TimeSpan.FromSeconds(1265), paused: false, muted: reconnecting);
+        bar.ShowStream(reconnecting ? Core.Recording.StreamState.Reconnecting : Core.Recording.StreamState.Live, null);
+        return bar.Window;
+    }
+
+    /// <summary>The pre-record bar; with <paramref name="failures"/>, as it looks when the microphone and camera failed.</summary>
+    private static Window SamplePreRecord(bool failures, bool live = false)
+    {
+        var bar = new Recording.PreRecordWindow(OffScreen, OffScreen, new Recording.PreRecordChoice(true, true, 30, Camera: failures), live: live);
         if (failures)
         {
             bar.ShowFailuresForSnapshot();
@@ -68,11 +80,14 @@ internal static class UiSnapshot
                 "library" => RenderWindow(SampleLibrary(services, scratch, withItems: true)),
                 "libraryshowcase" => RenderWindow(SampleLibrary(services, scratch, withItems: true, showcase: true)),
                 "libraryempty" => RenderWindow(SampleLibrary(services, scratch, withItems: false)),
-                "settings" => RenderWindow(SampleSettings(services, conflict: false), height: 2900),
-                "settingsconflict" => RenderWindow(SampleSettings(services, conflict: true), height: 2900),
+                "settings" => RenderWindow(SampleSettings(services, conflict: false), height: SettingsHeight),
+                "settingsconflict" => RenderWindow(SampleSettings(services, conflict: true), height: SettingsHeight),
                 "prerecord" => RenderWindow(SamplePreRecord(failures: false)),
                 "prerecordunavailable" => RenderWindow(SamplePreRecord(failures: true)),
+                "prelive" => RenderWindow(SamplePreRecord(failures: false, live: true)),
                 "recordingbar" => RenderWindow(SampleControlBar()),
+                "livebar" => RenderWindow(SampleLiveBar(reconnecting: false)),
+                "livebarreconnecting" => RenderWindow(SampleLiveBar(reconnecting: true)),
                 "overlayhover" => RenderOverlay(OverlayScenario.Hover),
                 "overlaydrag" => RenderOverlay(OverlayScenario.Drag),
                 "overlayadjust" => RenderOverlay(OverlayScenario.Adjust),

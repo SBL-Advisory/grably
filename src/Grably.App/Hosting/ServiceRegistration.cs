@@ -44,6 +44,7 @@ internal static class ServiceRegistration
         services.AddSingleton<TextIndexer>();
         services.AddSingleton<ScrollingCaptureService>();
         services.AddSingleton<Recording.RecordingController>();
+        services.AddSingleton<Recording.StreamKeyStore>();
         services.AddSingleton<Trim.TrimService>();
 
         // Windows and view models

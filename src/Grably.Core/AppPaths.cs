@@ -42,6 +42,12 @@ public sealed class AppPaths
     /// <summary>The trim editor's edit lists, one small file per video.</summary>
     public string TrimsFolder => Path.Combine(LocalRoot, "trims");
 
+    /// <summary>
+    /// The live stream key, encrypted for this Windows user. In the local (not roaming) folder: DPAPI ties it to this
+    /// PC's user profile, so it would not open elsewhere anyway.
+    /// </summary>
+    public string StreamKeyFile => Path.Combine(LocalRoot, "stream-key.bin");
+
     public static AppPaths FromEnvironment()
     {
         var home = Environment.GetEnvironmentVariable(HomeEnvironmentVariable);

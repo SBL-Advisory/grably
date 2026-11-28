@@ -24,8 +24,8 @@ Each milestone is one GitHub issue and one stacked PR (each branch starts from t
 After v1 (stacked PRs, like the milestones):
 
 - [x] The default microphone and a camera a call is using - issue #34, PR #35
-- [x] Live streaming engine (RTMP, live sound mix, ffmpeg with networking) - issue #36
-- [ ] Go live on YouTube from the app (stream key, Settings, pre-live bar, live control bar)
+- [x] Live streaming engine (RTMP, live sound mix, ffmpeg with networking) - issue #36, PR #37
+- [x] Go live on YouTube from the app (stream key, Settings, pre-live bar, live control bar) - issue #38
 
 ## Implementation notes
 
@@ -222,6 +222,12 @@ Decisions made while building, which take precedence over the plan text below:
   - **Pause** is ignored while streaming: a live stream's time cannot stand still. Mute still works.
   - **The key never reaches a log:** `FfmpegProcess` masks secrets in every error-output line before keeping or passing it on (ffmpeg prints the URL in several places). `stream-test` checks every log line.
   - **ffmpeg build** `grably-ffmpeg-9.0.2-2` adds `--enable-network --enable-schannel`, the protocols `tcp,tls,rtmp,rtmps`, the muxers `flv,tee,fifo` and the `flv` demuxer (for the local check). It still imports only Windows DLLs. `build.sh` now fails when configure ignores a component name or a streaming component is off. Component flags are in `config_components.h`, not `config.h`.
+  - **In the app (#38):**
+    - **Stream key:** encrypted with DPAPI for the Windows user (`StreamKeyStore`, `ProtectedData` from the Windows Desktop runtime, with Grably's own entropy) in `stream-key.bin` in the local data folder. It is never in `settings.json` (plain text, roaming) or the log. Settings shows "Saved" and never the key, and Remove takes effect at once.
+    - **Settings:** `StreamingSettings` (server, quality, keep a local copy) merges value by value like the other sections.
+    - **Go live:** in the tray, and a hotkey that is not set by default (going live by accident would be public). It runs the recording flow in a live mode. The pre-live bar swaps the frame rate for "Save a recording", since the quality sets the frame rate and size. The live control bar shows Connecting, LIVE or Reconnecting, with no pause or discard.
+    - **Stopping:** the record hotkey or End stream stops. A kept local copy is saved like a recording; otherwise the session is deleted.
+    - **Messages:** the user is told when the stream drops, comes back or stops. After 3 refusals without ever going live, Grably suggests checking the key (and that live streaming is turned on for the channel, which YouTube can take 24 hours to do the first time). Refusals while already reconnecting change no state, so this is also checked on the control bar's tick.
   - **Checked:** `grably-dev stream-test` streams to a local RTMP listener: H.264 and AAC, 2 s keyframes, sync within 15 ms, and a complete local copy. `--drop` kills the server mid-stream: reconnecting, then live again, and the local copy has no gap. `--no-local` writes no local file. RTMPS through Schannel to YouTube's ingest completes TLS and the RTMP handshake; YouTube then refuses a made-up key at publish.
 
 ## The plan

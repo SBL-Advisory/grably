@@ -10,12 +10,13 @@ dotnet test --solution Grably.slnx --filter-not-trait "Category=Desktop"        
 dotnet test --solution Grably.slnx --filter-trait "Category=Desktop"               # tests that need the real desktop
 src/Grably.App/bin/Debug/net10.0-windows10.0.26100.0/Grably.exe                    # run the app (starts in the tray)
 Grably.exe --background                                                            # start without opening the Library
-Grably.exe --ui-snapshot Library --out library.png [--theme light|dark]            # Debug builds: render a window to PNG (also LibraryShowcase, LibraryEmpty, Settings, SettingsConflict, Editor, Trim, PreRecord, PreRecordUnavailable, Overlay*)
+Grably.exe --ui-snapshot Library --out library.png [--theme light|dark]            # Debug builds: render a window to PNG (also LibraryShowcase, LibraryEmpty, Settings, SettingsConflict, Editor, Trim, PreRecord, PreRecordUnavailable, PreLive, LiveBar, LiveBarReconnecting, Overlay*)
 tools/Grably.DevCli/bin/Debug/net10.0-windows10.0.26100.0/grably-dev.exe help      # dev harness commands
 powershell -NoProfile -ExecutionPolicy Bypass -STA -File tests/E2E/capture.ps1     # end-to-end checks on the real desktop
 powershell -NoProfile -ExecutionPolicy Bypass -STA -File tests/E2E/editor.ps1      #   (see tests/E2E/README.md)
 powershell -NoProfile -ExecutionPolicy Bypass -STA -File tests/E2E/scrolling.ps1   #   scrolling capture and capture text
 powershell -NoProfile -ExecutionPolicy Bypass -STA -File tests/E2E/recording.ps1   #   a recording from hotkey to library
+powershell -NoProfile -ExecutionPolicy Bypass -STA -File tests/E2E/streaming.ps1   #   going live through the app to a local RTMP server
 powershell -NoProfile -ExecutionPolicy Bypass -STA -File tests/E2E/install.ps1     #   install, update from a local feed, uninstall
 powershell -NoProfile -ExecutionPolicy Bypass -STA -File tests/E2E/second-copy.ps1 #   a different Grably.exe while one runs: ask, hand over, replace
 python tools/brand/build_brand.py                                                  # regenerate assets/brand

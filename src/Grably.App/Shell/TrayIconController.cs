@@ -172,6 +172,7 @@ public sealed class TrayIconController(
         menu.Items.Add(Item("Capture text", SymbolRegular.ScanText24, commands.CaptureText, hotkeys, HotkeyAction.CaptureText));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Record screen", SymbolRegular.Record24, commands.ToggleRecording, hotkeys, HotkeyAction.ToggleRecording));
+        menu.Items.Add(Item("Go live on YouTube", SymbolRegular.Live24, commands.GoLive, hotkeys, HotkeyAction.GoLive));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Open library", SymbolRegular.Library24, commands.OpenLibrary));
         menu.Items.Add(Item("Settings", SymbolRegular.Settings24, commands.OpenSettings));

@@ -22,6 +22,9 @@ public sealed class AppSettings
 
     public RecordingSettings Recording { get; set; } = new();
 
+    /// <summary>Live streaming. The stream key is not here: it is kept encrypted elsewhere (StreamKeyStore).</summary>
+    public StreamingSettings Streaming { get; set; } = new();
+
     public EditorSettings Editor { get; set; } = new();
 
     public static Dictionary<HotkeyAction, HotkeyGesture> DefaultHotkeys() => new()
@@ -33,6 +36,7 @@ public sealed class AppSettings
         [HotkeyAction.CaptureText] = HotkeyGesture.Parse("Ctrl+Alt+T"),
         [HotkeyAction.ToggleRecording] = HotkeyGesture.Parse("Shift+PrintScreen"),
         [HotkeyAction.PauseRecording] = HotkeyGesture.Parse("Ctrl+Alt+P"),
+        [HotkeyAction.GoLive] = HotkeyGesture.None, // not set by default: going live by accident would be public
     };
 
     /// <summary>
@@ -48,6 +52,7 @@ public sealed class AppSettings
         CopyChanged(original.General, after.General, result.General);
         CopyChanged(original.Screenshot, after.Screenshot, result.Screenshot);
         CopyChanged(original.Recording, after.Recording, result.Recording);
+        CopyChanged(original.Streaming, after.Streaming, result.Streaming);
         foreach (var (action, gesture) in after.Hotkeys)
         {
             if (!original.Hotkeys.TryGetValue(action, out var before) || before != gesture)
@@ -91,6 +96,12 @@ public sealed class AppSettings
         General ??= new GeneralSettings();
         Screenshot ??= new ScreenshotSettings();
         Recording ??= new RecordingSettings();
+        Streaming ??= new StreamingSettings();
+        if (string.IsNullOrWhiteSpace(Streaming.Server))
+        {
+            Streaming.Server = StreamingSettings.YouTubeServer;
+        }
+
         Editor ??= new EditorSettings();
         Editor.ToolStyles ??= [];
         Hotkeys ??= [];
@@ -213,6 +224,20 @@ public sealed class RecordingSettings
     public WebcamShape WebcamShape { get; set; } = WebcamShape.Circle;
 
     public WebcamSize WebcamSize { get; set; } = WebcamSize.Medium;
+}
+
+public sealed class StreamingSettings
+{
+    /// <summary>YouTube's secure ingest address (Studio's "Stream URL" for RTMPS).</summary>
+    public const string YouTubeServer = "rtmps://a.rtmps.youtube.com/live2";
+
+    /// <summary>Where streams go; any RTMP or RTMPS ingest works, YouTube by default.</summary>
+    public string Server { get; set; } = YouTubeServer;
+
+    public Recording.StreamQuality Quality { get; set; } = Recording.StreamQuality.Hd1080;
+
+    /// <summary>While live, also save the stream as a recording in the library.</summary>
+    public bool KeepLocalCopy { get; set; } = true;
 }
 
 public enum VideoQuality
