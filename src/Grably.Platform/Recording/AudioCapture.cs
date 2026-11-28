@@ -172,9 +172,9 @@ internal interface IAudioSource : IDisposable
 }
 
 /// <summary>
-/// WASAPI capture of the system output (loopback) or a microphone into a track. The microphone follows the default
-/// device when none is chosen (Windows reroutes the stream); loopback is reopened when the default output device
-/// changes, checked once a second.
+/// WASAPI capture of the system output (loopback) or a microphone into a track. Devices are always opened by id. When
+/// no device is chosen (or the chosen microphone is not connected), the Windows default is used and followed: the
+/// default is checked once a second and the stream is reopened on the new device, the gap becoming silence.
 /// </summary>
 internal sealed class WasapiAudioSource(AudioTrackKind kind, string? deviceId, AudioTrackWriter writer, ILogger logger, Action<string> warn) : IAudioSource
 {
@@ -183,18 +183,29 @@ internal sealed class WasapiAudioSource(AudioTrackKind kind, string? deviceId, A
     private readonly object _lock = new();
     private WasapiRecorder? _recorder;
     private Timer? _deviceWatch;
-    private string? _currentOutput;
+    private string? _currentDevice;
+    private bool _followingDefault;
     private bool _disposed;
 
     /// <summary>The device being captured, for the log.</summary>
     public string? DeviceName { get; private set; }
 
+    private DataFlow Flow => kind == AudioTrackKind.System ? DataFlow.Render : DataFlow.Capture;
+
     public void Start()
     {
         Open();
-        if (kind == AudioTrackKind.System && deviceId is null)
+        if (deviceId is not null && _currentDevice != deviceId)
         {
-            _deviceWatch = new Timer(_ => FollowDefaultOutput(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+            logger.LogInformation("The chosen {Track} device is not connected; recording the Windows default instead", kind);
+        }
+
+        if (deviceId is null || _currentDevice != deviceId)
+        {
+            // From now on only the default is opened: reopening the chosen device when it comes back would differ from
+            // the default and be switched away again every second.
+            _followingDefault = true;
+            _deviceWatch = new Timer(_ => FollowDefault(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
         }
     }
 
@@ -223,19 +234,19 @@ internal sealed class WasapiAudioSource(AudioTrackKind kind, string? deviceId, A
                 .WithEventSync()
                 .WithFormat(AudioTrackFormat.WaveFormat)
                 .WithMmcssThreadPriority("Audio");
-            string? output = null;
+            var chosen = _followingDefault ? null : deviceId;
+            MMDevice device;
             if (kind == AudioTrackKind.System)
             {
-                var device = deviceId is null ? devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia) : devices.GetDevice(deviceId);
-                output = device.ID;
-                builder = builder.WithLoopbackCapture().WithDevice(device);
+                device = chosen is null ? devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia) : devices.GetDevice(chosen);
+                builder = builder.WithLoopbackCapture();
             }
             else
             {
-                builder = deviceId is null ? builder.WithDefaultDeviceStreamRouting() : builder.WithDevice(devices.GetDevice(deviceId));
+                device = AudioDevices.Microphone(devices, chosen);
             }
 
-            _recorder = builder.Build();
+            _recorder = builder.WithDevice(device).Build();
             DeviceName = _recorder.DeviceFriendlyName;
             _recorder.DataAvailable += OnData;
             _recorder.RecordingStopped += (_, e) =>
@@ -246,7 +257,7 @@ internal sealed class WasapiAudioSource(AudioTrackKind kind, string? deviceId, A
                 }
             };
             _recorder.StartRecording();
-            _currentOutput = output; // only once it records: a failed switch is tried again a second later
+            _currentDevice = device.ID; // only once it records: a failed switch is tried again a second later
         }
     }
 
@@ -272,18 +283,20 @@ internal sealed class WasapiAudioSource(AudioTrackKind kind, string? deviceId, A
         }
     }
 
-    private void FollowDefaultOutput()
+    private void FollowDefault()
     {
         try
         {
             using var devices = new MMDeviceEnumerator();
-            var current = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia).ID;
-            if (current == _currentOutput)
+            var current = kind == AudioTrackKind.System
+                ? devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia).ID
+                : AudioDevices.DefaultId(devices, Flow);
+            if (current is null || current == _currentDevice)
             {
-                return;
+                return; // no default microphone right now (all unplugged): keep what is open, silence fills the gap
             }
 
-            logger.LogInformation("The default output device changed; following it");
+            logger.LogInformation("The default {Track} device changed; following it", kind);
             lock (_lock)
             {
                 Close();
@@ -295,11 +308,13 @@ internal sealed class WasapiAudioSource(AudioTrackKind kind, string? deviceId, A
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // This runs on a timer thread: an exception escaping it would end the app mid-recording.
-            logger.LogWarning(ex, "Following the default output device failed; trying again");
+            logger.LogWarning(ex, "Following the default {Track} device failed; trying again", kind);
             if (!_warned)
             {
                 _warned = true;
-                warn("The PC's sound is not being recorded since the output device changed. Grably keeps trying.");
+                warn(kind == AudioTrackKind.System
+                    ? "The PC's sound is not being recorded since the output device changed. Grably keeps trying."
+                    : "The microphone is not being recorded since the default microphone changed. Grably keeps trying.");
             }
         }
     }

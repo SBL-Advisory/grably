@@ -65,15 +65,18 @@ These scripts click and type, so nobody may use the PC while they run. See [test
 
 ## 3. Hardware this machine lacks
 
-- [ ] **Microphone:**
+- [ ] **Microphone** (`grably-dev devices` and `record --mic` now check the microphones on the development machine, #34):
   - the level meter moves and mute gives silence
-  - unplugging or switching the microphone keeps recording
+  - the pre-record bar's microphone menu: picking one moves the meter and the recording has that microphone
+  - unplugging or switching the default microphone mid-recording keeps recording, on the new default (#34)
   - plugging in headphones mid-recording keeps the PC sound
+  - with microphone access off in Windows privacy settings: the switch says "Microphone unavailable" and its tooltip says how to allow it, and the next recording tries again (#34)
   - real speaker latency: record a clap video and compare (#16)
-- [ ] **Camera:**
+- [ ] **Camera** (`grably-dev devices --hold-camera` checks a camera held by another process, #34):
   - bubble placement, dragging, mirror and shape
-  - with Teams holding the camera
-  - with camera access off in Windows privacy settings (#18)
+  - during a real Meet call in Chrome and a Teams call, with the USB camera in use by the call: the bubble shows the camera (#34)
+  - the pre-record bar's camera menu switches the bubble to the picked camera (#34)
+  - with camera access off in Windows privacy settings: the switch says "Camera unavailable" with the reason (#18, #34)
 - [ ] **NVIDIA and AMD GPUs:** `grably-dev encoders` and `record --pattern` colours (#14). The minimal ffmpeg uses NVENC API 12.2 (drivers from 550) and AMF headers 1.5.2 (#22).
 - [ ] **A 5120-wide or larger monitor:** run `grably-dev bench --monitor N`. Above 4096 px, hardware H.264 fails on this Intel machine and Grably falls back to Media Foundation's software H.264 before hardware HEVC, so check that it keeps up (#14).
 - [ ] **Mixed-DPI monitors:**

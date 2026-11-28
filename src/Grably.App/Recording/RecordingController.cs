@@ -50,6 +50,7 @@ public sealed class RecordingController(
     private WebcamSource? _camera;
     private WebcamBubble? _bubble;
     private Task? _cameraStart;
+    private int _cameraRequest;
     private bool _stopping;
     private RecordingControlBar? _bar;
     private RegionFrameWindow? _frame;
@@ -169,24 +170,31 @@ public sealed class RecordingController(
             var options = settings.Current.Recording;
             _frame = new RegionFrameWindow(area);
             _frame.Show();
-            _preRecord = new PreRecordWindow(
+            var preRecord = _preRecord = new PreRecordWindow(
                 area, monitor.WorkArea,
-                new PreRecordChoice(options.RecordSystemAudio, options.RecordMicrophone, options.FrameRate, options.ShowEffects, options.WebcamEnabled),
-                options.MicrophoneDeviceId);
-            _preRecord.CameraChanged += (_, on) =>
+                new PreRecordChoice(
+                    options.RecordSystemAudio, options.RecordMicrophone, options.FrameRate, options.ShowEffects, options.WebcamEnabled,
+                    options.MicrophoneDeviceId, options.WebcamDeviceId),
+                logger);
+            preRecord.CameraChanged += (_, on) =>
             {
                 if (on)
                 {
-                    _cameraStart = StartCameraAsync(area, options);
+                    _cameraStart = StartCameraAsync(area, options, preRecord.CameraId);
                 }
                 else
                 {
                     StopCamera();
                 }
             };
+            preRecord.CameraDeviceChanged += (_, id) =>
+            {
+                StopCamera();
+                _cameraStart = StartCameraAsync(area, options, id);
+            };
             if (options.WebcamEnabled)
             {
-                _cameraStart = StartCameraAsync(area, options); // opening a camera takes a second or two: start now
+                _cameraStart = StartCameraAsync(area, options, options.WebcamDeviceId); // opening a camera takes a second or two: start now
             }
 
             var choice = await _preRecord.ShowAsync();
@@ -232,7 +240,7 @@ public sealed class RecordingController(
                     SystemAudio = choice.SystemAudio,
                     SystemAudioDeviceId = options.SystemAudioDeviceId,
                     Microphone = choice.Microphone,
-                    MicrophoneDeviceId = options.MicrophoneDeviceId,
+                    MicrophoneDeviceId = choice.MicrophoneId,
                     HighlightCursor = effects && options.HighlightCursor,
                     ShowClicks = effects && options.ShowClicks,
                     Keystrokes = effects ? options.Keystrokes : KeystrokeMode.Off,
@@ -446,36 +454,59 @@ public sealed class RecordingController(
         return await new CountdownWindow(area).RunAsync(3, cancel.Token);
     }
 
-    /// <summary>Opens the camera and shows its bubble; a camera that cannot be used is reported and left out.</summary>
-    private async Task StartCameraAsync(Core.Geometry.PixelRect area, RecordingSettings options)
+    /// <summary>
+    /// Opens the camera and shows its bubble; a camera that cannot be used is logged, reported in the pre-record bar
+    /// and left out. Never throws: it runs unobserved while the bar is open.
+    /// </summary>
+    private async Task StartCameraAsync(Core.Geometry.PixelRect area, RecordingSettings options, string? cameraId)
     {
-        if (_camera is not null)
-        {
-            return;
-        }
-
+        var previous = _cameraStart;
+        var request = ++_cameraRequest;
+        WebcamSource? camera = null;
         try
         {
-            var camera = await WebcamSource.StartAsync(options.WebcamDeviceId);
-            if (State != RecordingState.Preparing || _camera is not null)
+            if (previous is not null)
             {
-                await camera.DisposeAsync(); // cancelled, or switched off and on again, while it was opening
+                await previous; // let an earlier opening finish and release the camera first (it never throws)
+            }
+
+            if (_camera is not null || request != _cameraRequest)
+            {
                 return;
             }
 
+            camera = await WebcamSource.StartAsync(cameraId);
+            if (State != RecordingState.Preparing || _camera is not null || request != _cameraRequest)
+            {
+                await camera.DisposeAsync(); // cancelled, switched off, or another camera picked while it was opening
+                return;
+            }
+
+            logger.LogInformation("Camera started{Shared}", camera.Shared ? " shared with another app" : string.Empty);
             _camera = camera;
             _bubble = new WebcamBubble(camera, area, options.WebcamShape, options.WebcamSize);
             _bubble.Show();
         }
-        catch (WebcamUnavailableException ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             logger.LogWarning(ex, "The camera could not be used");
-            notifications.Show(ex.Message);
+            var reason = ex is WebcamUnavailableException ? ex.Message : "The camera could not be shown.";
+            if (request == _cameraRequest)
+            {
+                StopCamera();
+                _preRecord?.CameraFailed(reason);
+                notifications.Show(reason);
+            }
+            else if (camera is not null && camera != _camera)
+            {
+                await camera.DisposeAsync();
+            }
         }
     }
 
     private void StopCamera()
     {
+        _cameraRequest++; // an opening still in flight is dropped when it finishes
         _bubble?.Close();
         _bubble = null;
         if (_camera is { } camera)
@@ -485,22 +516,31 @@ public sealed class RecordingController(
         }
     }
 
+    /// <summary>
+    /// Saves the bar's choices for next time. A switch that Grably turned off because its device failed keeps its saved
+    /// value, so a passing problem (a call holding the camera) is not remembered as "off".
+    /// </summary>
     private void Remember(PreRecordChoice choice)
     {
         var current = settings.Current;
-        if (current.Recording.RecordSystemAudio == choice.SystemAudio && current.Recording.RecordMicrophone == choice.Microphone
-            && current.Recording.FrameRate == choice.FrameRate && current.Recording.ShowEffects == choice.Effects
-            && current.Recording.WebcamEnabled == choice.Camera)
+        var saved = current.Recording;
+        var microphone = DeviceChoice.Remembered(saved.RecordMicrophone, choice.Microphone, choice.MicrophoneFailed);
+        var camera = DeviceChoice.Remembered(saved.WebcamEnabled, choice.Camera, choice.CameraFailed);
+        if (saved.RecordSystemAudio == choice.SystemAudio && saved.RecordMicrophone == microphone
+            && saved.FrameRate == choice.FrameRate && saved.ShowEffects == choice.Effects && saved.WebcamEnabled == camera
+            && saved.MicrophoneDeviceId == choice.MicrophoneId && saved.WebcamDeviceId == choice.CameraId)
         {
             return;
         }
 
         var changed = current.Clone();
         changed.Recording.RecordSystemAudio = choice.SystemAudio;
-        changed.Recording.RecordMicrophone = choice.Microphone;
+        changed.Recording.RecordMicrophone = microphone;
         changed.Recording.FrameRate = choice.FrameRate;
         changed.Recording.ShowEffects = choice.Effects;
-        changed.Recording.WebcamEnabled = choice.Camera;
+        changed.Recording.WebcamEnabled = camera;
+        changed.Recording.MicrophoneDeviceId = choice.MicrophoneId;
+        changed.Recording.WebcamDeviceId = choice.CameraId;
         try
         {
             settings.Save(changed);

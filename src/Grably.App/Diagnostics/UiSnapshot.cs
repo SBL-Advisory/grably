@@ -32,7 +32,8 @@ namespace Grably.App.Diagnostics;
 internal static class UiSnapshot
 {
     private const string Known =
-        "Library, LibraryShowcase, LibraryEmpty, Settings, SettingsConflict, Editor, Trim, PreRecord, RecordingBar, OverlayHover, OverlayDrag, OverlayAdjust";
+        "Library, LibraryShowcase, LibraryEmpty, Settings, SettingsConflict, Editor, Trim, PreRecord, PreRecordUnavailable, RecordingBar, "
+        + "OverlayHover, OverlayDrag, OverlayAdjust";
 
     /// <summary>Where recording windows are placed for snapshots: far off every screen.</summary>
     private static readonly PixelRect OffScreen = new(-30000, -30000, 1280, 720);
@@ -41,6 +42,18 @@ internal static class UiSnapshot
     {
         var bar = new Recording.RecordingControlBar(OffScreen, OffScreen, microphone: true);
         bar.Update(TimeSpan.FromSeconds(83), paused: false, muted: true);
+        return bar.Window;
+    }
+
+    /// <summary>The pre-record bar; with <paramref name="failures"/>, as it looks when the microphone and camera failed.</summary>
+    private static Window SamplePreRecord(bool failures)
+    {
+        var bar = new Recording.PreRecordWindow(OffScreen, OffScreen, new Recording.PreRecordChoice(true, true, 30, Camera: failures));
+        if (failures)
+        {
+            bar.ShowFailuresForSnapshot();
+        }
+
         return bar.Window;
     }
 
@@ -57,7 +70,8 @@ internal static class UiSnapshot
                 "libraryempty" => RenderWindow(SampleLibrary(services, scratch, withItems: false)),
                 "settings" => RenderWindow(SampleSettings(services, conflict: false), height: 2900),
                 "settingsconflict" => RenderWindow(SampleSettings(services, conflict: true), height: 2900),
-                "prerecord" => RenderWindow(new Recording.PreRecordWindow(OffScreen, OffScreen, new Recording.PreRecordChoice(true, true, 30), null).Window),
+                "prerecord" => RenderWindow(SamplePreRecord(failures: false)),
+                "prerecordunavailable" => RenderWindow(SamplePreRecord(failures: true)),
                 "recordingbar" => RenderWindow(SampleControlBar()),
                 "overlayhover" => RenderOverlay(OverlayScenario.Hover),
                 "overlaydrag" => RenderOverlay(OverlayScenario.Drag),

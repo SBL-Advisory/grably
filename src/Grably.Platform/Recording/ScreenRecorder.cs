@@ -754,7 +754,7 @@ public sealed class ScreenRecorder : IAsyncDisposable
                 // Microphone access turned off, no device, a driver error: record without this track.
                 logger.LogWarning(ex, "{Track} audio could not be recorded", kind);
                 warnings.Add(kind == AudioTrackKind.Microphone
-                    ? "The microphone could not be recorded. Check that one is connected and that apps may use it."
+                    ? $"{AudioDevices.MicrophoneProblem(ex)} The recording has no microphone sound."
                     : "The PC's sound could not be recorded.");
                 source.Dispose();
                 writer.Dispose();

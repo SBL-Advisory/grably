@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using Grably.Core.Geometry;
 using Grably.Platform.Display;
 using Grably.Platform.Recording;
+using Microsoft.Extensions.Logging;
 using Wpf.Ui.Controls;
 using Button = Wpf.Ui.Controls.Button;
 using TextBlock = System.Windows.Controls.TextBlock;
@@ -110,11 +111,24 @@ internal sealed class RegionFrameWindow : Window
 }
 
 /// <summary>What the user chose in the pre-record bar.</summary>
-internal sealed record PreRecordChoice(bool SystemAudio, bool Microphone, int FrameRate, bool Effects = false, bool Camera = false);
+/// <param name="MicrophoneId">The microphone picked in the bar, or null for the Windows default.</param>
+/// <param name="CameraId">The camera picked in the bar, or null for the first camera found.</param>
+/// <param name="MicrophoneFailed">The Microphone switch is off because the microphone could not be opened, not by choice.</param>
+/// <param name="CameraFailed">The Camera switch is off because the camera could not be started, not by choice.</param>
+internal sealed record PreRecordChoice(
+    bool SystemAudio, bool Microphone, int FrameRate, bool Effects = false, bool Camera = false,
+    string? MicrophoneId = null, string? CameraId = null, bool MicrophoneFailed = false, bool CameraFailed = false);
 
-/// <summary>The bar shown before recording starts: sound sources (with a live microphone level), frame rate, Record.</summary>
+/// <summary>
+/// The bar shown before recording starts: sound sources (with a live microphone level), effects, camera, frame rate,
+/// Record. The microphone and camera each have a menu to pick the device; a device that fails turns its switch off
+/// and says why in the switch's label and tooltip.
+/// </summary>
 internal sealed class PreRecordWindow
 {
+    private const string MicrophoneTip = "Record your voice";
+    private const string CameraTip = "Show your camera in a bubble you can move";
+
     private readonly Window _window;
     private readonly TaskCompletionSource<PreRecordChoice?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly ToggleSwitch _system;
@@ -123,21 +137,33 @@ internal sealed class PreRecordWindow
     private readonly ToggleSwitch _camera;
     private readonly ProgressBar _level = new() { Width = 56, Height = 4, Maximum = 1, Margin = new Thickness(6, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly ComboBox _fps = new() { Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
-    private readonly string? _microphoneId;
+    private readonly ILogger? _logger;
+    private string? _microphoneId;
+    private string? _cameraId;
+    private bool _microphoneFailed;
+    private bool _cameraFailed;
     private MicrophoneLevelMeter? _meter;
 
-    public PreRecordWindow(PixelRect area, PixelRect workArea, PreRecordChoice defaults, string? microphoneId)
+    public PreRecordWindow(PixelRect area, PixelRect workArea, PreRecordChoice defaults, ILogger? logger = null)
     {
-        _microphoneId = microphoneId;
+        _logger = logger;
+        _microphoneId = defaults.MicrophoneId;
+        _cameraId = defaults.CameraId;
         _window = RecordingChrome.Panel("Grably: ready to record");
-        _system = new ToggleSwitch { Content = "PC sound", IsChecked = defaults.SystemAudio, Margin = new Thickness(0, 0, 16, 0) };
-        _microphone = new ToggleSwitch { Content = "Microphone", IsChecked = defaults.Microphone };
+        _system = new ToggleSwitch { Content = "PC sound", IsChecked = defaults.SystemAudio, Margin = new Thickness(0, 0, 16, 0), ToolTip = "Record what the PC plays, such as the other people in a call" };
+        _microphone = new ToggleSwitch { Content = "Microphone", IsChecked = defaults.Microphone, ToolTip = MicrophoneTip };
         _effects = new ToggleSwitch { Content = "Effects", IsChecked = defaults.Effects, Margin = new Thickness(0, 0, 16, 0), ToolTip = "Pointer highlight, clicks and keys (choose which in Settings)" };
-        _camera = new ToggleSwitch { Content = "Camera", IsChecked = defaults.Camera, Margin = new Thickness(0, 0, 16, 0) };
+        _camera = new ToggleSwitch { Content = "Camera", IsChecked = defaults.Camera, ToolTip = CameraTip };
         foreach (var rate in new[] { 15, 30, 60 })
         {
             _fps.Items.Add(new ComboBoxItem { Content = $"{rate} fps", Tag = rate, IsSelected = rate == defaults.FrameRate });
         }
+
+        var microphones = DeviceMenuButton("Choose the microphone");
+        microphones.Click += (_, _) => OpenMenu(microphones, MicrophoneItems(), ChooseMicrophone);
+        var cameras = DeviceMenuButton("Choose the camera");
+        cameras.Click += async (_, _) => OpenMenu(cameras, await CameraItemsAsync(), ChooseCamera);
+        cameras.Margin = new Thickness(4, 0, 12, 0);
 
         var record = RecordingChrome.IconButton(SymbolRegular.RecordStop24, "Start recording (Enter)", ControlAppearance.Primary);
         record.Content = "Record";
@@ -146,7 +172,7 @@ internal sealed class PreRecordWindow
         cancel.Click += (_, _) => Finish(false);
 
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var element in new UIElement[] { _system, _microphone, _level, _effects, _camera, _fps, record, cancel })
+        foreach (var element in new UIElement[] { _system, _microphone, microphones, _level, _effects, _camera, cameras, _fps, record, cancel })
         {
             row.Children.Add(element);
         }
@@ -155,7 +181,13 @@ internal sealed class PreRecordWindow
         RecordingChrome.Prepare(_window, (w, h) => RecordingChrome.Beside(area, workArea, w, h));
         _microphone.Checked += (_, _) => StartMeter();
         _microphone.Unchecked += (_, _) => StopMeter();
-        _camera.Checked += (_, _) => CameraChanged?.Invoke(this, true);
+        _camera.Checked += (_, _) =>
+        {
+            _cameraFailed = false;
+            _camera.Content = "Camera";
+            _camera.ToolTip = CameraTip;
+            CameraChanged?.Invoke(this, true);
+        };
         _camera.Unchecked += (_, _) => CameraChanged?.Invoke(this, false);
         _window.KeyDown += (_, e) =>
         {
@@ -175,8 +207,30 @@ internal sealed class PreRecordWindow
     /// <summary>The Camera switch changed: the camera opens now, so its bubble can be placed before recording.</summary>
     public event EventHandler<bool>? CameraChanged;
 
+    /// <summary>Another camera was picked (null for the first camera found); a camera already open must be reopened.</summary>
+    public event EventHandler<string?>? CameraDeviceChanged;
+
+    /// <summary>The camera currently picked, or null for the first camera found.</summary>
+    public string? CameraId => _cameraId;
+
     /// <summary>The window itself (UI snapshots).</summary>
     internal Window Window => _window;
+
+    /// <summary>The camera could not be started: the switch goes off and says why. Not saved as the user's choice.</summary>
+    public void CameraFailed(string reason)
+    {
+        _cameraFailed = true;
+        _camera.IsChecked = false;
+        _camera.Content = "Camera unavailable";
+        _camera.ToolTip = reason;
+    }
+
+    /// <summary>Snapshots: both devices as they look after failing.</summary>
+    internal void ShowFailuresForSnapshot()
+    {
+        ShowMicrophoneFailure(new UnauthorizedAccessException());
+        CameraFailed("The camera could not be started. Another app may be using it in a way that cannot be shared, or its driver failed.");
+    }
 
     /// <summary>Closes the bar as if Cancel was chosen (the recording flow is being abandoned).</summary>
     public void Cancel()
@@ -209,17 +263,104 @@ internal sealed class PreRecordWindow
             _microphone.IsChecked == true,
             (_fps.SelectedItem as ComboBoxItem)?.Tag as int? ?? 30,
             _effects.IsChecked == true,
-            _camera.IsChecked == true);
+            _camera.IsChecked == true,
+            _microphoneId,
+            _cameraId,
+            _microphoneFailed,
+            _cameraFailed);
         _result.TrySetResult(record ? choice : null);
         _window.Close();
+    }
+
+    private static Button DeviceMenuButton(string tip)
+    {
+        var button = RecordingChrome.IconButton(SymbolRegular.ChevronDown16, tip);
+        button.Padding = new Thickness(4);
+        button.Margin = new Thickness(4, 0, 0, 0);
+        return button;
+    }
+
+    /// <summary>Shows a menu of devices under the button, with the current one ticked.</summary>
+    private static void OpenMenu(Button button, IReadOnlyList<(string? Id, string Name, bool Current)> items, Action<string?> choose)
+    {
+        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var (id, name, current) in items)
+        {
+            var item = new System.Windows.Controls.MenuItem { Header = name, IsCheckable = true, IsChecked = current };
+            item.Click += (_, _) => choose(id);
+            menu.Items.Add(item);
+        }
+
+        menu.IsOpen = true;
+    }
+
+    private List<(string? Id, string Name, bool Current)> MicrophoneItems()
+    {
+        var items = new List<(string?, string, bool)> { (null, "Windows default", _microphoneId is null) };
+        items.AddRange(AudioDevices.Microphones().Select(d => ((string?)d.Id, d.Name, d.Id == _microphoneId)));
+        return items;
+    }
+
+    private async Task<List<(string? Id, string Name, bool Current)>> CameraItemsAsync()
+    {
+        var items = new List<(string?, string, bool)> { (null, "First camera found", _cameraId is null) };
+        try
+        {
+            items.AddRange((await WebcamSource.ListAsync()).Select(d => ((string?)d.Id, d.Name, d.Id == _cameraId)));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _logger?.LogWarning(ex, "The cameras could not be listed");
+        }
+
+        return items;
+    }
+
+    private void ChooseMicrophone(string? id)
+    {
+        _microphoneId = id;
+        if (_microphone.IsChecked == true)
+        {
+            StartMeter();
+        }
+        else
+        {
+            _microphone.IsChecked = true; // picking a microphone means recording it; Checked starts the meter
+        }
+    }
+
+    private void ChooseCamera(string? id)
+    {
+        var changed = id != _cameraId;
+        _cameraId = id;
+        if (_camera.IsChecked != true)
+        {
+            _camera.IsChecked = true; // Checked opens the chosen camera
+        }
+        else if (changed)
+        {
+            CameraDeviceChanged?.Invoke(this, id);
+        }
+    }
+
+    private void ShowMicrophoneFailure(Exception error)
+    {
+        _microphoneFailed = true;
+        _microphone.IsChecked = false;
+        _microphone.Content = error is NoMicrophoneException ? "No microphone" : "Microphone unavailable";
+        _microphone.ToolTip = AudioDevices.MicrophoneProblem(error);
     }
 
     private void StartMeter()
     {
         StopMeter();
+        _microphoneFailed = false;
+        _microphone.Content = "Microphone";
+        _microphone.ToolTip = MicrophoneTip;
         try
         {
             _meter = new MicrophoneLevelMeter(_microphoneId);
+            _microphone.ToolTip = $"{MicrophoneTip}: {_meter.DeviceName}";
             var last = DateTime.MinValue;
             _meter.Level += (_, level) =>
             {
@@ -234,9 +375,9 @@ internal sealed class PreRecordWindow
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            // No microphone, or access to it is turned off in Windows privacy settings.
-            _microphone.IsChecked = false;
-            _microphone.Content = "No microphone";
+            // No microphone, access turned off in Windows privacy settings, or a device or driver error.
+            _logger?.LogWarning(ex, "The microphone could not be opened");
+            ShowMicrophoneFailure(ex);
         }
     }
 

@@ -220,7 +220,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            _logger.LogDebug(ex, "Listing cameras failed");
+            _logger.LogWarning(ex, "Listing cameras failed");
         }
     }
 
