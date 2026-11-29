@@ -103,6 +103,7 @@ These scripts click and type, so nobody may use the PC while they run. See [test
 
 - [ ] Every PR is merged into `main`, and CI is green.
 - [ ] Push the tag `v<Version>` (matching `Directory.Build.props`) from `main`.
+- [ ] The Release run passes and shows no Node.js 20 deprecation warning (the actions moved to Node.js 24 in #43).
 - [ ] The release has the Setup exe, the full package, the release feed files, the portable zip and `ffmpeg-9.0.2.tar.xz`.
 - [ ] Install from the release on a clean Windows account. Take every kind of capture, annotate, record with sound and camera, trim, and export MP4 and GIF.
 - [ ] Publish a later version and confirm the installed copy updates itself.
