@@ -32,6 +32,7 @@ After v1 (stacked PRs, like the milestones):
 - [x] Apps by name and icon (Store apps included), and the app kept through exports, frames and recovery - issue #49
 - [x] Save a recording's sound only, as M4A (trim editor format, Library "Save sound only", a "Sound" type) - issue #51
 - [x] A dragged area records exactly that area, not the window under it - issue #53
+- [x] Release 1.0.11 (YouTube sign-in, Library layout, app names and icons, sound only, the dragged-area fix) - issue #56
 
 ## Implementation notes
 
