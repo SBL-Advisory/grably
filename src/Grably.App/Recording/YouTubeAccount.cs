@@ -26,7 +26,6 @@ public sealed class YouTubeAccount : IDisposable
     private string? _refreshToken;
     private GoogleTokens? _access;
     private CancellationTokenSource? _signingIn;
-    private bool _snapshot;
 
     public YouTubeAccount(YouTubeTokenStore store, ILogger<YouTubeAccount> logger)
     {
@@ -47,7 +46,7 @@ public sealed class YouTubeAccount : IDisposable
     }
 
     /// <summary>This build can sign in to YouTube (it was built with a Google client).</summary>
-    public bool IsAvailable => _oauth is not null || _snapshot;
+    public bool IsAvailable => _oauth is not null || ShownForSnapshot;
 
     public bool IsSignedIn => _signIn is not null;
 
@@ -159,12 +158,17 @@ public sealed class YouTubeAccount : IDisposable
         Api.EndAsync(broadcast, cancellationToken);
 
 #if DEBUG
+    /// <summary>Set by <see cref="ShowSignedInForSnapshot"/>: offer YouTube even when this build has no client.</summary>
+    private bool ShownForSnapshot { get; set; }
+
     /// <summary>UI snapshots: looks signed in to <paramref name="channel"/>, whatever this build has. Makes no calls.</summary>
     internal void ShowSignedInForSnapshot(string channel)
     {
-        _snapshot = true;
+        ShownForSnapshot = true;
         _signIn = new YouTubeSignIn("snapshot", "UCsnapshot", channel);
     }
+#else
+    private static bool ShownForSnapshot => false;
 #endif
 
     public void Dispose()
