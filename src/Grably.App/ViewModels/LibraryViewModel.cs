@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Windows;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -21,7 +22,17 @@ public enum LibraryFilter
     Gifs,
 }
 
-/// <summary>The Library main window: the capture grid with search and filters, and the capture buttons.</summary>
+/// <summary>A choice in the Library's sort menu.</summary>
+public sealed record LibrarySortOption(LibrarySort Sort, string Label)
+{
+    /// <summary>What screen readers say for the choice.</summary>
+    public override string ToString() => Label;
+}
+
+/// <summary>
+/// The Library main window: the captures as a grid or a list, with search, sorting, the type and app filters of
+/// the sidebar, and the capture buttons.
+/// </summary>
 public sealed partial class LibraryViewModel : ObservableObject
 {
     private readonly AppCommands _commands;
@@ -31,10 +42,17 @@ public sealed partial class LibraryViewModel : ObservableObject
     private readonly Recording.StreamKeyStore _streamKeys;
     private readonly Recording.YouTubeAccount _youTube;
     private readonly ILogger<LibraryViewModel> _logger;
+    private readonly LibraryFacet _allApps = LibraryFacet.AllApps();
     private bool _loadFailed;
     private int _generation;
     private CancellationTokenSource? _fileCheck;
-    private (string Search, LibraryFilter Filter)? _shown;
+    private ShownKey? _shown;
+
+    /// <summary>Off while the saved view is loaded (and for UI snapshots), so only the user's own changes are saved.</summary>
+    private bool _remember;
+
+    /// <summary>Set while the view model changes a filter itself, so the change does not start a second refresh.</summary>
+    private bool _quiet;
 
     /// <summary>Far beyond normal use; past it the grid says so and search still finds older captures.</summary>
     public const int MaxShown = 20_000;
@@ -57,19 +75,153 @@ public sealed partial class LibraryViewModel : ObservableObject
             _searchDelay.Stop();
             Refresh();
         };
+
+        Types =
+        [
+            LibraryFacet.ForType(LibraryFilter.All, "All"),
+            LibraryFacet.ForType(LibraryFilter.Screenshots, "Screenshots"),
+            LibraryFacet.ForType(LibraryFilter.Recordings, "Recordings"),
+            LibraryFacet.ForType(LibraryFilter.Gifs, "GIFs"),
+        ];
+        Apps = [_allApps];
+        _quiet = true;
+        SelectedType = Types[0];
+        SelectedApp = _allApps;
+        var saved = _settings.Current.Library;
+        View = saved.View;
+        TileSize = saved.TileSize;
+        Sort = saved.Sort;
+        SortDescending = saved.SortDescending;
+        _quiet = false;
+        _remember = true;
+
         _library.Changed += OnLibraryChanged;
         Refresh();
     }
 
-    /// <summary>Replaced on a new search or filter; updated in place otherwise, so selection and scrolling survive.</summary>
+    /// <summary>What the grid was last filled with; a refresh with the same key updates it in place.</summary>
+    private sealed record ShownKey(string Search, LibraryFilter Filter, string App, LibrarySort Sort, bool Descending);
+
+    /// <summary>Replaced on a new search, filter or sort; updated in place otherwise, so selection and scrolling survive.</summary>
     [ObservableProperty]
     public partial ObservableCollection<LibraryItemViewModel> Items { get; private set; } = [];
 
+    /// <summary>The sidebar's types, with their counts (among the chosen app's items, when one is chosen).</summary>
+    public IReadOnlyList<LibraryFacet> Types { get; }
+
+    /// <summary>"All apps", then each app items came from, most items first, with "Other" for items with no app.</summary>
+    public ObservableCollection<LibraryFacet> Apps { get; }
+
+    [ObservableProperty]
+    public partial LibraryFacet? SelectedType { get; set; }
+
+    [ObservableProperty]
+    public partial LibraryFacet? SelectedApp { get; set; }
+
+    public IReadOnlyList<LibrarySortOption> SortOptions { get; } =
+    [
+        new(LibrarySort.Date, "Date"),
+        new(LibrarySort.Name, "Name"),
+        new(LibrarySort.Size, "Size"),
+        new(LibrarySort.Type, "Type"),
+        new(LibrarySort.App, "App"),
+        new(LibrarySort.Length, "Length"),
+    ];
+
+    [ObservableProperty]
+    public partial LibrarySort Sort { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SortDirectionTip), nameof(SortDirectionSymbol))]
+    public partial bool SortDescending { get; set; }
+
+    public string SortDirectionTip => SortDescending ? "Descending (click for ascending)" : "Ascending (click for descending)";
+
+    public Wpf.Ui.Controls.SymbolRegular SortDirectionSymbol =>
+        SortDescending ? Wpf.Ui.Controls.SymbolRegular.ArrowSortDown24 : Wpf.Ui.Controls.SymbolRegular.ArrowSortUp24;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsGridView), nameof(IsListView))]
+    public partial LibraryView View { get; set; }
+
+    public bool IsGridView
+    {
+        get => View == LibraryView.Grid;
+        set
+        {
+            if (value)
+            {
+                View = LibraryView.Grid;
+            }
+        }
+    }
+
+    public bool IsListView
+    {
+        get => View == LibraryView.List;
+        set
+        {
+            if (value)
+            {
+                View = LibraryView.List;
+            }
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TileItemSize), nameof(ThumbnailHeight), nameof(IsSmallTiles), nameof(IsMediumTiles), nameof(IsLargeTiles))]
+    public partial LibraryTileSize TileSize { get; set; }
+
+    /// <summary>The space each tile takes in the grid, padding and margin included.</summary>
+    public Size TileItemSize => TileSize switch
+    {
+        LibraryTileSize.Small => new Size(172, 160),
+        LibraryTileSize.Large => new Size(372, 306),
+        _ => new Size(252, 226),
+    };
+
+    /// <summary>The height of a tile's picture. Thumbnails are 360x240, enough for the large tiles.</summary>
+    public double ThumbnailHeight => TileSize switch
+    {
+        LibraryTileSize.Small => 96,
+        LibraryTileSize.Large => 230,
+        _ => 150,
+    };
+
+    public bool IsSmallTiles
+    {
+        get => TileSize == LibraryTileSize.Small;
+        set => SetTileSize(value, LibraryTileSize.Small);
+    }
+
+    public bool IsMediumTiles
+    {
+        get => TileSize == LibraryTileSize.Medium;
+        set => SetTileSize(value, LibraryTileSize.Medium);
+    }
+
+    public bool IsLargeTiles
+    {
+        get => TileSize == LibraryTileSize.Large;
+        set => SetTileSize(value, LibraryTileSize.Large);
+    }
+
+    private void SetTileSize(bool chosen, LibraryTileSize size)
+    {
+        if (chosen)
+        {
+            TileSize = size;
+        }
+    }
+
     /// <summary>The library has more matching items than the grid shows.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TruncatedText))]
     public partial bool IsTruncated { get; set; }
 
-    public string TruncatedText => $"Showing the newest {MaxShown:N0} captures. Search to find older ones.";
+    public string TruncatedText => Sort == LibrarySort.Date && SortDescending
+        ? $"Showing the newest {MaxShown:N0} captures. Search to find older ones."
+        : $"Showing the first {MaxShown:N0} captures in this order. Search, or choose a type or an app, to find the others.";
 
     [ObservableProperty]
     public partial string SearchText { get; set; } = string.Empty;
@@ -135,23 +287,43 @@ public sealed partial class LibraryViewModel : ObservableObject
         _ = RefreshAsync();
     }
 
+    private static LibraryItemKind? KindOf(LibraryFilter filter) => filter switch
+    {
+        LibraryFilter.Screenshots => LibraryItemKind.Screenshot,
+        LibraryFilter.Recordings => LibraryItemKind.Recording,
+        LibraryFilter.Gifs => LibraryItemKind.Gif,
+        _ => null,
+    };
+
     private async Task RefreshAsync()
     {
         var generation = ++_generation;
-        var kind = Filter switch
-        {
-            LibraryFilter.Screenshots => LibraryItemKind.Screenshot,
-            LibraryFilter.Recordings => LibraryItemKind.Recording,
-            LibraryFilter.Gifs => LibraryItemKind.Gif,
-            _ => (LibraryItemKind?)null,
-        };
+        var kind = KindOf(Filter);
 
         IReadOnlyList<LibraryItem> found;
         try
         {
-            found = _library.Repository.Query(new LibraryQuery(SearchText, kind, Limit: MaxShown));
-            IsLibraryEmpty = _library.Repository.Count() == 0;
+            var repository = _library.Repository;
+            var apps = repository.AppCounts(kind);
+
+            // The chosen app may have no items of this type, or none left at all: show all apps again.
+            var app = SelectedApp ?? _allApps;
+            if (app != _allApps && !apps.Any(a => LibraryFacet.KeyOf(a.App) == app.Key))
+            {
+                app = _allApps;
+            }
+
+            found = repository.Query(new LibraryQuery(SearchText, kind, Limit: MaxShown)
+            {
+                SourceApp = app.App,
+                NoSourceApp = app.IsNoApp,
+                Sort = Sort,
+                Descending = SortDescending,
+            });
+            var kinds = repository.KindCounts(app.App, app.IsNoApp);
+            IsLibraryEmpty = repository.Count() == 0;
             _loadFailed = false;
+            ShowCounts(kinds, apps, app);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -164,18 +336,20 @@ public sealed partial class LibraryViewModel : ObservableObject
 
         OnPropertyChanged(nameof(EmptyTitle));
         OnPropertyChanged(nameof(EmptyHint)); // the hotkeys it names may have changed in Settings
+        OnPropertyChanged(nameof(TruncatedText)); // it names the order
 
         // Keep the tiles of unchanged items (their selection, thumbnail and place in the scroll).
         var existing = Items.ToDictionary(t => t.Item.Id);
         var tiles = found.Select(item => existing.TryGetValue(item.Id, out var tile) && tile.Item == item ? tile : new LibraryItemViewModel(item)).ToList();
-        if (_shown == (SearchText, Filter))
+        var shown = new ShownKey(SearchText, Filter, (SelectedApp ?? _allApps).Key, Sort, SortDescending);
+        if (_shown == shown)
         {
             Sync(Items, tiles);
         }
         else
         {
             Items = new ObservableCollection<LibraryItemViewModel>(tiles);
-            _shown = (SearchText, Filter);
+            _shown = shown;
         }
 
         IsTruncated = found.Count >= MaxShown;
@@ -235,10 +409,60 @@ public sealed partial class LibraryViewModel : ObservableObject
         }).ToArray();
     }
 
-    /// <summary>Makes <paramref name="target"/> equal <paramref name="wanted"/> with as few changes as possible.</summary>
-    private static void Sync(ObservableCollection<LibraryItemViewModel> target, List<LibraryItemViewModel> wanted)
+    /// <summary>
+    /// Puts the counts into the sidebar, reusing its entries so the selection stays; <paramref name="app"/> is the
+    /// app the items were filtered by, which becomes the selection (it is "All apps" when the chosen one went away).
+    /// </summary>
+    private void ShowCounts(IReadOnlyDictionary<LibraryItemKind, int> kinds, IReadOnlyList<LibraryAppCount> apps, LibraryFacet app)
     {
-        var keep = new HashSet<LibraryItemViewModel>(wanted);
+        foreach (var type in Types)
+        {
+            type.Count = KindOf(type.Type!.Value) is { } kind ? kinds.GetValueOrDefault(kind) : kinds.Values.Sum();
+        }
+
+        var existing = Apps.ToDictionary(a => a.Key);
+        var wanted = new List<LibraryFacet> { _allApps };
+        _allApps.Count = apps.Sum(a => a.Count);
+        foreach (var count in apps)
+        {
+            var key = LibraryFacet.KeyOf(count.App);
+            if (!existing.TryGetValue(key, out var facet))
+            {
+                facet = count.App is null ? LibraryFacet.NoApp() : LibraryFacet.ForApp(count.App);
+            }
+            else if (count.App is not null)
+            {
+                facet.Label = count.App; // named as on its newest item
+            }
+
+            facet.Count = count.Count;
+            wanted.Add(facet);
+        }
+
+        // The no-app entry reads best last, whatever its count.
+        if (wanted.FirstOrDefault(f => f.IsNoApp) is { } none)
+        {
+            wanted.Remove(none);
+            wanted.Add(none);
+        }
+
+        _quiet = true;
+        try
+        {
+            SelectedApp = app; // before the old entry can leave the list, which would clear the selection
+            Sync(Apps, wanted);
+        }
+        finally
+        {
+            _quiet = false;
+        }
+    }
+
+    /// <summary>Makes <paramref name="target"/> equal <paramref name="wanted"/> with as few changes as possible.</summary>
+    private static void Sync<T>(ObservableCollection<T> target, List<T> wanted)
+        where T : class
+    {
+        var keep = new HashSet<T>(wanted);
         for (var i = target.Count - 1; i >= 0; i--)
         {
             if (!keep.Contains(target[i]))
@@ -272,7 +496,130 @@ public sealed partial class LibraryViewModel : ObservableObject
         _searchDelay.Start();
     }
 
-    partial void OnFilterChanged(LibraryFilter value) => Refresh();
+    partial void OnFilterChanged(LibraryFilter value)
+    {
+        _quiet = true;
+        SelectedType = Types.First(t => t.Type == value);
+        _quiet = false;
+        Refresh();
+    }
+
+    partial void OnSelectedTypeChanged(LibraryFacet? value)
+    {
+        if (!_quiet && value?.Type is { } type)
+        {
+            Filter = type;
+        }
+    }
+
+    partial void OnSelectedAppChanged(LibraryFacet? value)
+    {
+        if (!_quiet && value is not null)
+        {
+            Refresh();
+        }
+    }
+
+    partial void OnSortChanged(LibrarySort value)
+    {
+        if (_quiet)
+        {
+            return;
+        }
+
+        // Each sort starts in the direction people expect: newest, biggest and longest first, names from A.
+        _quiet = true;
+        SortDescending = value is LibrarySort.Date or LibrarySort.Size or LibrarySort.Length;
+        _quiet = false;
+        Remember();
+        Refresh();
+    }
+
+    partial void OnSortDescendingChanged(bool value)
+    {
+        if (!_quiet)
+        {
+            Remember();
+            Refresh();
+        }
+    }
+
+    partial void OnViewChanged(LibraryView value) => Remember();
+
+    partial void OnTileSizeChanged(LibraryTileSize value) => Remember();
+
+    /// <summary>Sorts by a list column: by it in its usual direction, or the other way when it is already the sort.</summary>
+    /// <param name="sort">
+    /// Nullable because WPF can ask whether the command can run before the button's parameter is set, and a command
+    /// of a non-nullable value type would then answer no and leave the header disabled.
+    /// </param>
+    [RelayCommand]
+    private void SortBy(LibrarySort? sort)
+    {
+        if (sort is null)
+        {
+            return;
+        }
+
+        if (Sort == sort)
+        {
+            SortDescending = !SortDescending;
+        }
+        else
+        {
+            Sort = sort.Value;
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleSortDirection() => SortDescending = !SortDescending;
+
+    /// <summary>Shows the items as they would look with these choices, without saving them (UI snapshots).</summary>
+    internal void ShowForSnapshot(LibraryView view, LibraryTileSize size, string? app = null)
+    {
+        _remember = false;
+        View = view;
+        TileSize = size;
+        _quiet = true;
+        Sort = LibrarySort.Date;
+        SortDescending = true;
+        if (app is not null && Apps.FirstOrDefault(a => a.Key == LibraryFacet.KeyOf(app)) is { } facet)
+        {
+            SelectedApp = facet;
+        }
+
+        _quiet = false;
+        Refresh();
+    }
+
+    /// <summary>Saves the view, tile size and sort, so the Library opens the same way next time.</summary>
+    private void Remember()
+    {
+        if (!_remember)
+        {
+            return;
+        }
+
+        var settings = _settings.Current;
+        var saved = settings.Library;
+        if (saved.View == View && saved.TileSize == TileSize && saved.Sort == Sort && saved.SortDescending == SortDescending)
+        {
+            return;
+        }
+
+        saved.View = View;
+        saved.TileSize = TileSize;
+        saved.Sort = Sort;
+        saved.SortDescending = SortDescending;
+        try
+        {
+            _settings.Save(settings);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Could not save the Library's view");
+        }
+    }
 
     [RelayCommand]
     private Task CaptureRegion() => _commands.CaptureFromLibraryAsync(CaptureKind.Region);

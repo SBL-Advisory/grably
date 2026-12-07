@@ -10,7 +10,7 @@ dotnet test --solution Grably.slnx --filter-not-trait "Category=Desktop"        
 dotnet test --solution Grably.slnx --filter-trait "Category=Desktop"               # tests that need the real desktop
 src/Grably.App/bin/Debug/net10.0-windows10.0.26100.0/Grably.exe                    # run the app (starts in the tray)
 Grably.exe --background                                                            # start without opening the Library
-Grably.exe --ui-snapshot Library --out library.png [--theme light|dark]            # Debug builds: render a window to PNG (also LibraryShowcase, LibraryEmpty, Settings, SettingsConflict, SettingsYouTube, Editor, Trim, PreRecord, PreRecordUnavailable, PreLive, PreLiveYouTube, LiveBar, LiveBarReconnecting, Overlay*)
+Grably.exe --ui-snapshot Library --out library.png [--theme light|dark]            # Debug builds: render a window to PNG (also LibraryShowcase, LibraryList, LibrarySmall, LibraryLarge, LibraryFiltered, LibraryEmpty, Settings, SettingsConflict, SettingsYouTube, Editor, Trim, PreRecord, PreRecordUnavailable, PreLive, PreLiveYouTube, LiveBar, LiveBarReconnecting, Overlay*)
 tools/Grably.DevCli/bin/Debug/net10.0-windows10.0.26100.0/grably-dev.exe help      # dev harness commands
 powershell -NoProfile -ExecutionPolicy Bypass -STA -File tests/E2E/capture.ps1     # end-to-end checks on the real desktop
 powershell -NoProfile -ExecutionPolicy Bypass -STA -File tests/E2E/editor.ps1      #   (see tests/E2E/README.md)
@@ -29,6 +29,7 @@ grably-dev record --pattern --seconds 5 | record --monitor 0 | bench --monitor 1
 grably-dev synctest --seconds 10 --pause | exclusion-test                          # audio/video sync (no sound played); chrome stays out of captures
 grably-dev effects-test [--keep]                                                   # highlight, click ring, caption and camera drawn into a recording
 grably-dev export --sample --keep 1-3,5-8.5 [--format gif] [--height 720]          # trim export: length, sound, size and frame-exact cuts (or a video file)
+grably-dev library [--kind k] [--app name|none] [--sort name] [--asc] | library apps # the library as the Library window filters and sorts it
 grably-dev window-test | recovery-test | ocr --selftest                            # a window resized, minimised and closed; a killed recording saved; OCR in five looks
 grably-dev devices [--hold-camera [--camera <name>]]                               # every real microphone and camera opens and delivers; a camera held by another process still works
 grably-dev stream-test [--drop] [--no-local] | --url <rtmp> --key <key>            # live stream to a local RTMP listener: codecs, keyframes, sync, reconnect, local copy, key never logged

@@ -43,6 +43,14 @@ These scripts click and type, so nobody may use the PC while they run. See [test
   - switch the theme with the Library and an editor open (#10)
   - the "Built By" SBL logo switches with the theme (also when following Windows), Tab reaches it with a visible focus ring, and Enter or a click opens sbladvisory.com in the browser (#28)
   - Narrator reads the credit as "Built By Strategies Beyond Limits" (#28)
+- [ ] **Library layout** (#47), with a few hundred real captures:
+  - the sidebar's type and app entries filter the items, their counts add up, and a new capture updates them while the Library is open
+  - each sort and direction, and clicking the list view's column headers
+  - scrolling quickly through the grid at each tile size and through the list stays smooth
+  - the list's column headers stay over their columns when the scrollbar appears and when the window is resized
+  - selecting several items, the context menu, Delete, F2, Enter and dragging files out work in both views
+  - close and reopen the Library (and Grably): the view, tile size and sort come back, and the Library shows all types and apps
+  - keyboard: Tab reaches the sidebar, the toolbar and the items, and Narrator names the view and size buttons
 - [ ] **Scrolling capture** of a browser page, a chat and a code editor, also at 125 % scaling. This is a known limit: pages that scroll by fractional pixels may stitch with mismatches (#12).
 - [ ] **Recovery:** kill Grably mid-recording, start it again, and try the Save / Delete / Later prompt (#16). Saving a killed recording is automated: `grably-dev recovery-test`.
 - [ ] **Effects:**

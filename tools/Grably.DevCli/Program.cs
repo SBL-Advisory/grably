@@ -32,8 +32,9 @@ internal static class Program
         ("wait-window <title> [seconds] [--contains]", "Wait until a window with that title (or containing it) is visible (default 5 s)."),
         ("render <doc.json image.png | project.grably> --out f.png", "Flatten annotations over their image with the app's renderer."),
         ("project <project.grably>", "List a project's image path, size, crop and annotations."),
-        ("library [--search text] [--expect-file f.png [--editable]]",
-            "List the library (newest first); with --expect-file, PASS if that file is in it (and has its project)."),
+        ("library [--search text] [--kind screenshot|recording|gif] [--app name|none] [--sort date|name|size|type|app|length] [--asc] [--expect-file f.png [--editable] [--expect-app name]]",
+            "List the library (newest first unless sorted); with --expect-file, PASS if that file is in it (with its project, from that app)."),
+        ("library apps [--kind k]", "List the apps items came from, with how many items each has (as the Library's sidebar does)."),
         ("ocr <image> | --selftest [--out f.png]", "Read the text in an image with Windows OCR; --selftest renders known text (saved with --out) and checks it."),
         ("stitch --synthetic [--out f.png] | <a.png b.png ...> --out f.png",
             "Stitch scrolling-capture frames; --synthetic checks a generated page is reproduced exactly."),
@@ -96,7 +97,8 @@ internal static class Program
                 "window-test" => WindowTestCommands.WindowTest(args[1..]),
                 "recovery-test" => RecoveryCommands.RecoveryTest(args[1..]),
                 "project" when args.Length > 1 => DescribeProject(args[1]),
-                "library" => ListLibrary(OptionValue(args, "--search"), OptionValue(args, "--expect-file"), args.Contains("--editable")),
+                "library" when args.Length > 1 && args[1] == "apps" => ListApps(ParseKind(OptionValue(args, "--kind"))),
+                "library" => ListLibrary(args),
                 "version" => PrintVersion(),
                 "paths" => PrintPaths(),
                 "hotkey-selftest" => HotkeySelfTest(args.Length > 1 ? args[1] : "Ctrl+Alt+Shift+F24"),
@@ -150,8 +152,15 @@ internal static class Program
         return 0;
     }
 
-    private static int ListLibrary(string? search, string? expectFile, bool editable)
+    private static LibraryItemKind? ParseKind(string? kind) =>
+        kind is null ? null
+        : Enum.TryParse<LibraryItemKind>(kind, ignoreCase: true, out var parsed) ? parsed
+        : throw new ArgumentException($"Unknown kind '{kind}'. Known: {string.Join(", ", Enum.GetNames<LibraryItemKind>()).ToLowerInvariant()}.");
+
+    private static int ListLibrary(string[] args)
     {
+        var expectFile = OptionValue(args, "--expect-file");
+        var expectApp = OptionValue(args, "--expect-app");
         var paths = AppPaths.FromEnvironment();
         if (!File.Exists(paths.LibraryDatabase))
         {
@@ -159,12 +168,22 @@ internal static class Program
             return expectFile is null ? 0 : Expect(false, $"{expectFile} is in the library");
         }
 
+        var sort = OptionValue(args, "--sort") is { } name
+            ? Enum.TryParse<LibrarySort>(name, ignoreCase: true, out var parsed) ? parsed : throw new ArgumentException($"Unknown sort '{name}'.")
+            : LibrarySort.Date;
+        var app = OptionValue(args, "--app");
         var repository = new LibraryRepository(paths.LibraryDatabase);
-        var items = repository.Query(new LibraryQuery(search));
+        var items = repository.Query(new LibraryQuery(OptionValue(args, "--search"), ParseKind(OptionValue(args, "--kind")))
+        {
+            SourceApp = app is null or "none" ? null : app,
+            NoSourceApp = app == "none",
+            Sort = sort,
+            Descending = !args.Contains("--asc"),
+        });
         foreach (var item in items)
         {
             Console.WriteLine(
-                $"{item.Id,5} {item.Kind,-10} {item.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss} {item.Width}x{item.Height} \"{item.Title}\" "
+                $"{item.Id,5} {item.Kind,-10} {item.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss} {item.Width}x{item.Height} {item.Bytes,10} \"{item.Title}\" "
                 + $"app={item.SourceApp ?? "-"} file={item.FilePath ?? "-"} project={item.ProjectPath ?? "-"}");
         }
 
@@ -175,8 +194,36 @@ internal static class Program
         }
 
         var found = repository.FindByFile(Path.GetFullPath(expectFile));
-        var ok = found is not null && (!editable || (found.ProjectPath is { } project && File.Exists(project)));
-        return Expect(ok, editable ? $"{expectFile} is in the library with its project" : $"{expectFile} is in the library");
+        if (found is not null && expectApp is not null)
+        {
+            Console.WriteLine($"     {Path.GetFileName(expectFile)} came from app={found.SourceApp ?? "-"}");
+        }
+
+        var ok = found is not null
+            && (!args.Contains("--editable") || (found.ProjectPath is { } project && File.Exists(project)))
+            && (expectApp is null || string.Equals(found.SourceApp, expectApp, StringComparison.OrdinalIgnoreCase));
+        var what = $"{expectFile} is in the library"
+            + (args.Contains("--editable") ? " with its project" : string.Empty)
+            + (expectApp is null ? string.Empty : $" from {expectApp}");
+        return Expect(ok, what);
+    }
+
+    private static int ListApps(LibraryItemKind? kind)
+    {
+        var paths = AppPaths.FromEnvironment();
+        if (!File.Exists(paths.LibraryDatabase))
+        {
+            Console.WriteLine($"No library yet at {paths.LibraryDatabase}");
+            return 0;
+        }
+
+        var repository = new LibraryRepository(paths.LibraryDatabase);
+        foreach (var (app, count) in repository.AppCounts(kind))
+        {
+            Console.WriteLine($"{count,6}  {app ?? "(no app)"}");
+        }
+
+        return 0;
     }
 
     private static int Expect(bool ok, string what)

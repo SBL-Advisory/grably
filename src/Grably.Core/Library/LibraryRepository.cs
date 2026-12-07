@@ -55,7 +55,14 @@ public sealed class LibraryRepository
             VALUES (new.id, new.title, new.source_app, new.source_title, new.ocr_text);
         END;
         """,
+        """
+        CREATE INDEX ix_items_kind ON items(kind);
+        CREATE INDEX ix_items_app ON items(source_app COLLATE NOCASE);
+        """,
     ];
+
+    /// <summary>An item's app, with an empty name (a process Windows would not name) counted as none.</summary>
+    private const string AppExpression = "NULLIF(source_app, '')";
 
     private readonly string _connectionString;
 
@@ -207,12 +214,8 @@ public sealed class LibraryRepository
         using var connection = Open();
         using var command = connection.CreateCommand();
         var where = new List<string>();
-        if (query.Kind is { } kind)
-        {
-            where.Add("kind = $kind");
-            command.Parameters.AddWithValue("$kind", kind.ToString());
-        }
-
+        AddKind(command, where, query.Kind);
+        AddApp(command, where, query.SourceApp, query.NoSourceApp);
         var match = BuildMatch(query.Text);
         if (match is not null)
         {
@@ -222,8 +225,8 @@ public sealed class LibraryRepository
 
         command.CommandText = $"""
             SELECT {Columns} FROM items
-            {(where.Count > 0 ? "WHERE " + string.Join(" AND ", where) : string.Empty)}
-            ORDER BY created_utc DESC, id DESC
+            {Where(where)}
+            ORDER BY {OrderBy(query.Sort, query.Descending)}
             LIMIT $limit OFFSET $offset;
             """;
         command.Parameters.AddWithValue("$limit", Math.Clamp(query.Limit, 1, 100_000));
@@ -242,6 +245,98 @@ public sealed class LibraryRepository
         }
 
         return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>How many items of each kind there are, among those from one app when one is given.</summary>
+    public IReadOnlyDictionary<LibraryItemKind, int> KindCounts(string? sourceApp = null, bool noSourceApp = false)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        var where = new List<string>();
+        AddApp(command, where, sourceApp, noSourceApp);
+        command.CommandText = $"SELECT kind, COUNT(*) FROM items {Where(where)} GROUP BY kind;";
+        var counts = Enum.GetValues<LibraryItemKind>().ToDictionary(k => k, _ => 0);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            if (Enum.TryParse<LibraryItemKind>(reader.GetString(0), out var kind))
+            {
+                counts[kind] += reader.GetInt32(1);
+            }
+        }
+
+        return counts;
+    }
+
+    /// <summary>
+    /// The apps items came from, most items first, then by name, with one entry (app null) for the items that have
+    /// none last. Apps whose names differ only in case are one app, named as on its newest item. Only items of
+    /// <paramref name="kind"/> count when it is given.
+    /// </summary>
+    public IReadOnlyList<LibraryAppCount> AppCounts(LibraryItemKind? kind = null)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        var where = new List<string>();
+        AddKind(command, where, kind);
+
+        // With a single max() in the query, SQLite takes the other columns from the row that has it: the newest.
+        command.CommandText = $"""
+            SELECT {AppExpression} AS app, COUNT(*) AS n, MAX(created_utc) FROM items {Where(where)}
+            GROUP BY app COLLATE NOCASE
+            ORDER BY n DESC, (app IS NULL), app COLLATE NOCASE;
+            """;
+        var counts = new List<LibraryAppCount>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            counts.Add(new LibraryAppCount(reader.IsDBNull(0) ? null : reader.GetString(0), reader.GetInt32(1)));
+        }
+
+        return counts;
+    }
+
+    private static void AddKind(SqliteCommand command, List<string> where, LibraryItemKind? kind)
+    {
+        if (kind is { } k)
+        {
+            where.Add("kind = $kind");
+            command.Parameters.AddWithValue("$kind", k.ToString());
+        }
+    }
+
+    private static void AddApp(SqliteCommand command, List<string> where, string? sourceApp, bool noSourceApp)
+    {
+        if (!string.IsNullOrEmpty(sourceApp))
+        {
+            where.Add("source_app = $app COLLATE NOCASE");
+            command.Parameters.AddWithValue("$app", sourceApp);
+        }
+        else if (noSourceApp)
+        {
+            where.Add($"{AppExpression} IS NULL");
+        }
+    }
+
+    private static string Where(List<string> where) =>
+        where.Count > 0 ? "WHERE " + string.Join(" AND ", where) : string.Empty;
+
+    /// <summary>
+    /// The ORDER BY for a sort, from fixed text only. Items without a value (no app, no length) come last either
+    /// way; ties go newest first, then by id so the order is stable between refreshes.
+    /// </summary>
+    private static string OrderBy(LibrarySort sort, bool descending)
+    {
+        var direction = descending ? "DESC" : "ASC";
+        return sort switch
+        {
+            LibrarySort.Name => $"title COLLATE NOCASE {direction}, created_utc DESC, id DESC",
+            LibrarySort.Size => $"bytes {direction}, created_utc DESC, id DESC",
+            LibrarySort.Type => $"kind {direction}, created_utc DESC, id DESC",
+            LibrarySort.App => $"({AppExpression} IS NULL), {AppExpression} COLLATE NOCASE {direction}, created_utc DESC, id DESC",
+            LibrarySort.Length => $"(duration_ms IS NULL), duration_ms {direction}, created_utc DESC, id DESC",
+            _ => $"created_utc {direction}, id {direction}",
+        };
     }
 
     /// <summary>

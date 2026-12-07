@@ -1,6 +1,6 @@
 using System.IO;
 using System.Windows;
-using System.Windows.Controls.Primitives;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using Grably.App.Shell;
@@ -11,16 +11,7 @@ namespace Grably.App.Views;
 
 public partial class LibraryWindow : FluentWindow
 {
-    private static readonly (LibraryFilter Filter, string Label)[] Filters =
-    [
-        (LibraryFilter.All, "All"),
-        (LibraryFilter.Screenshots, "Screenshots"),
-        (LibraryFilter.Recordings, "Recordings"),
-        (LibraryFilter.Gifs, "GIFs"),
-    ];
-
     private readonly LibraryViewModel _viewModel;
-    private readonly Dictionary<LibraryFilter, ToggleButton> _filterButtons = [];
     private Point? _dragStart;
 
     public LibraryWindow(LibraryViewModel viewModel, ThemeController theme)
@@ -29,38 +20,32 @@ public partial class LibraryWindow : FluentWindow
         DataContext = viewModel;
         InitializeComponent();
         theme.Attach(this);
-
-        foreach (var (filter, label) in Filters)
-        {
-            var button = new ToggleButton { Content = label, Margin = new Thickness(0, 0, 4, 0), Padding = new Thickness(12, 5, 12, 6) };
-            button.Click += (_, _) => _viewModel.Filter = filter;
-            _filterButtons[filter] = button;
-            FilterButtons.Children.Add(button);
-        }
-
-        UpdateFilterButtons();
-        _viewModel.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(LibraryViewModel.Filter))
-            {
-                UpdateFilterButtons();
-            }
-        };
         Activated += (_, _) => _viewModel.Refresh(); // files may have changed outside Grably
         Closed += (_, _) => _viewModel.Detach();
+        ItemsList.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(AlignListHeader));
+    }
+
+    /// <summary>
+    /// What a row's content is narrower than the list by: the list's own margin is outside, but each row has a margin
+    /// and padding on both sides (see the item container style).
+    /// </summary>
+    private const double RowInset = (2 + 6) * 2;
+
+    /// <summary>
+    /// Keeps the list view's column headers over their columns: the rows share the list's width, which loses the
+    /// scrollbar's when one shows, so the header takes the width of the list's visible area.
+    /// </summary>
+    private void AlignListHeader(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.OriginalSource is ScrollViewer viewer && viewer.TemplatedParent == ItemsList && viewer.ViewportWidth > RowInset)
+        {
+            ListHeader.Width = viewer.ViewportWidth - RowInset;
+        }
     }
 
     private IReadOnlyList<LibraryItemViewModel> Selected => ItemsList.SelectedItems.Cast<LibraryItemViewModel>().ToList();
 
     private LibraryItemViewModel? Current => ItemsList.SelectedItem as LibraryItemViewModel;
-
-    private void UpdateFilterButtons()
-    {
-        foreach (var (filter, button) in _filterButtons)
-        {
-            button.IsChecked = filter == _viewModel.Filter;
-        }
-    }
 
     private void ItemsList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {

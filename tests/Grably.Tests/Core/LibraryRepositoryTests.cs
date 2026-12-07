@@ -37,7 +37,7 @@ public sealed class LibraryRepositoryTests : IDisposable
 
         Assert.Equal(LibraryRepository.CurrentSchemaVersion, repository.SchemaVersion);
         Assert.Equal(0, repository.Count());
-        Assert.Equal(1, new LibraryRepository(DbPath).SchemaVersion); // reopening does not migrate again
+        Assert.Equal(LibraryRepository.CurrentSchemaVersion, new LibraryRepository(DbPath).SchemaVersion); // reopening does not migrate again
     }
 
     [Fact]
@@ -174,6 +174,154 @@ public sealed class LibraryRepositoryTests : IDisposable
         Assert.Equal(["s2", "s1"], repository.Query(new LibraryQuery(Kind: LibraryItemKind.Screenshot, Limit: 2, Offset: 2)).Select(i => i.Title));
         Assert.Equal(5, repository.Count(LibraryItemKind.Screenshot));
         Assert.Equal(6, repository.Count());
+    }
+
+    /// <summary>
+    /// Four items that order differently by each sort: (title, kind, app, bytes, length in s, hours ago).
+    /// </summary>
+    private LibraryRepository SortSamples()
+    {
+        var repository = new LibraryRepository(DbPath);
+        var now = new DateTime(2026, 11, 20, 12, 0, 0, DateTimeKind.Utc);
+        (string Title, LibraryItemKind Kind, string? App, long Bytes, int? Seconds, int HoursAgo)[] samples =
+        [
+            ("banana", LibraryItemKind.Screenshot, "Code", 300, null, 1),
+            ("Apple", LibraryItemKind.Recording, "chrome", 900, 60, 3),
+            ("cherry", LibraryItemKind.Gif, null, 100, 5, 2),
+            ("date", LibraryItemKind.Recording, "Excel", 500, 120, 4),
+        ];
+        foreach (var s in samples)
+        {
+            repository.Add(Shot(s.Title, now.AddHours(-s.HoursAgo), s.App) with
+            {
+                Kind = s.Kind,
+                Bytes = s.Bytes,
+                DurationMs = s.Seconds * 1000L,
+                FilePath = Path.Combine(_folder, s.Title + (s.Kind == LibraryItemKind.Screenshot ? ".png" : ".mp4")),
+            });
+        }
+
+        return repository;
+    }
+
+    [Theory]
+    [InlineData(LibrarySort.Date, true, "banana cherry Apple date")]
+    [InlineData(LibrarySort.Date, false, "date Apple cherry banana")]
+    [InlineData(LibrarySort.Name, false, "Apple banana cherry date")] // case does not matter
+    [InlineData(LibrarySort.Name, true, "date cherry banana Apple")]
+    [InlineData(LibrarySort.Size, true, "Apple date banana cherry")]
+    [InlineData(LibrarySort.Size, false, "cherry banana date Apple")]
+    [InlineData(LibrarySort.Type, false, "cherry Apple date banana")] // Gif, Recording (newest first), Screenshot
+    [InlineData(LibrarySort.App, false, "Apple banana date cherry")]  // chrome, Code, Excel, then no app
+    [InlineData(LibrarySort.App, true, "date banana Apple cherry")]   // no app still last
+    [InlineData(LibrarySort.Length, true, "date Apple cherry banana")]
+    [InlineData(LibrarySort.Length, false, "cherry Apple date banana")] // no length still last
+    public void Items_list_in_the_chosen_order(LibrarySort sort, bool descending, string expected)
+    {
+        var repository = SortSamples();
+
+        var found = repository.Query(new LibraryQuery { Sort = sort, Descending = descending });
+
+        Assert.Equal(expected, string.Join(' ', found.Select(i => i.Title)));
+    }
+
+    [Fact]
+    public void Items_filter_by_app_ignoring_case_and_by_having_no_app()
+    {
+        var repository = new LibraryRepository(DbPath);
+        repository.Add(Shot("one", DateTime.UtcNow.AddMinutes(-3), "chrome"));
+        repository.Add(Shot("two", DateTime.UtcNow.AddMinutes(-2), "Chrome"));
+        repository.Add(Shot("three", DateTime.UtcNow.AddMinutes(-1), null));
+        repository.Add(Shot("four", DateTime.UtcNow, "")); // a process Windows would not name
+
+        Assert.Equal(["two", "one"], repository.Query(new LibraryQuery { SourceApp = "CHROME" }).Select(i => i.Title));
+        Assert.Equal(["four", "three"], repository.Query(new LibraryQuery { NoSourceApp = true }).Select(i => i.Title));
+        Assert.Empty(repository.Query(new LibraryQuery(Kind: LibraryItemKind.Gif) { SourceApp = "chrome" }));
+    }
+
+    [Fact]
+    public void Counts_by_kind_and_by_app_each_follow_the_other_filter()
+    {
+        var repository = SortSamples();
+        repository.Add(Shot("elder", DateTime.UtcNow, "CODE"));
+
+        var apps = repository.AppCounts();
+        Assert.Equal(new LibraryAppCount("CODE", 2), apps[0]); // most items first; one entry whatever the case, named as the newest
+        Assert.Equal(["chrome", "Excel", null], apps.Skip(1).Select(a => a.App));
+        Assert.Equal(5, apps.Sum(a => a.Count));
+        Assert.Equal([new LibraryAppCount("chrome", 1), new LibraryAppCount("Excel", 1)], repository.AppCounts(LibraryItemKind.Recording));
+
+        var all = repository.KindCounts();
+        Assert.Equal(2, all[LibraryItemKind.Screenshot]);
+        Assert.Equal(2, all[LibraryItemKind.Recording]);
+        Assert.Equal(1, all[LibraryItemKind.Gif]);
+        var code = repository.KindCounts("code");
+        Assert.Equal((2, 0, 0), (code[LibraryItemKind.Screenshot], code[LibraryItemKind.Recording], code[LibraryItemKind.Gif]));
+        Assert.Equal(1, repository.KindCounts(noSourceApp: true)[LibraryItemKind.Gif]);
+    }
+
+    /// <summary>The first schema exactly as Grably 1.0 created it; a test fixture, never changed.</summary>
+    private const string SchemaVersion1 = """
+        CREATE TABLE items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind TEXT NOT NULL,
+            file_path TEXT,
+            project_path TEXT,
+            thumb_path TEXT,
+            title TEXT NOT NULL DEFAULT '',
+            source_app TEXT,
+            source_title TEXT,
+            created_utc TEXT NOT NULL,
+            width INTEGER NOT NULL DEFAULT 0,
+            height INTEGER NOT NULL DEFAULT 0,
+            duration_ms INTEGER,
+            bytes INTEGER NOT NULL DEFAULT 0,
+            ocr_text TEXT,
+            CHECK (file_path IS NOT NULL OR project_path IS NOT NULL));
+        CREATE INDEX ix_items_created ON items(created_utc DESC);
+        CREATE UNIQUE INDEX ix_items_file ON items(file_path COLLATE NOCASE) WHERE file_path IS NOT NULL;
+        CREATE INDEX ix_items_project ON items(project_path COLLATE NOCASE) WHERE project_path IS NOT NULL;
+        CREATE VIRTUAL TABLE items_fts USING fts5(
+            title, source_app, source_title, ocr_text,
+            content='items', content_rowid='id', tokenize='unicode61 remove_diacritics 2');
+        CREATE TRIGGER items_ai AFTER INSERT ON items BEGIN
+            INSERT INTO items_fts(rowid, title, source_app, source_title, ocr_text)
+            VALUES (new.id, new.title, new.source_app, new.source_title, new.ocr_text);
+        END;
+        CREATE TRIGGER items_ad AFTER DELETE ON items BEGIN
+            INSERT INTO items_fts(items_fts, rowid, title, source_app, source_title, ocr_text)
+            VALUES ('delete', old.id, old.title, old.source_app, old.source_title, old.ocr_text);
+        END;
+        CREATE TRIGGER items_au AFTER UPDATE ON items BEGIN
+            INSERT INTO items_fts(items_fts, rowid, title, source_app, source_title, ocr_text)
+            VALUES ('delete', old.id, old.title, old.source_app, old.source_title, old.ocr_text);
+            INSERT INTO items_fts(rowid, title, source_app, source_title, ocr_text)
+            VALUES (new.id, new.title, new.source_app, new.source_title, new.ocr_text);
+        END;
+        INSERT INTO items (kind, file_path, title, source_app, source_title, created_utc, width, height, bytes)
+        VALUES ('Screenshot', 'C:\old\shot.png', 'Old shot', 'chrome', 'Quarterly report', '2026-01-02T03:04:05.0000000Z', 800, 600, 1234);
+        PRAGMA user_version = 1;
+        """;
+
+    [Fact]
+    public void A_version_1_library_is_upgraded_and_keeps_its_items_and_search()
+    {
+        using (var connection = new SqliteConnection($"Data Source={DbPath}"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = SchemaVersion1;
+            command.ExecuteNonQuery();
+        }
+
+        var repository = new LibraryRepository(DbPath);
+
+        Assert.Equal(LibraryRepository.CurrentSchemaVersion, repository.SchemaVersion);
+        var item = Assert.Single(repository.Query(new LibraryQuery("quarterly")));
+        Assert.Equal(("Old shot", "chrome", 800, 1234L), (item.Title, item.SourceApp, item.Width, item.Bytes));
+        Assert.Equal(new LibraryAppCount("chrome", 1), Assert.Single(repository.AppCounts()));
+        repository.Add(Shot("new", DateTime.UtcNow));
+        Assert.Equal(["new", "Old shot"], repository.Query(new LibraryQuery()).Select(i => i.Title));
     }
 
     [Theory]

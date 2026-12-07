@@ -6,13 +6,14 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     xmlns:vm="clr-namespace:Grably.App.ViewModels"
+    xmlns:lib="clr-namespace:Grably.Core.Library;assembly=Grably.Core"
     xmlns:vwp="clr-namespace:WpfToolkit.Controls;assembly=VirtualizingWrapPanel"
     mc:Ignorable="d"
     d:DataContext="{d:DesignInstance vm:LibraryViewModel}"
     Title="Grably"
     Width="1120"
     Height="760"
-    MinWidth="720"
+    MinWidth="860"
     MinHeight="480"
     WindowStartupLocation="CenterScreen"
     ExtendsContentIntoTitleBar="True"
@@ -22,11 +23,167 @@
 
     <ui:FluentWindow.Resources>
         <BooleanToVisibilityConverter x:Key="Visible" />
+
+        <!-- Grid view: tiles whose size follows the size buttons -->
+        <ItemsPanelTemplate x:Key="GridPanel">
+            <vwp:VirtualizingWrapPanel ItemSize="{Binding TileItemSize}" SpacingMode="Uniform" StretchItems="False" />
+        </ItemsPanelTemplate>
+
+        <ItemsPanelTemplate x:Key="ListPanel">
+            <VirtualizingStackPanel />
+        </ItemsPanelTemplate>
+
+        <DataTemplate x:Key="TileTemplate" DataType="{x:Type vm:LibraryItemViewModel}">
+            <StackPanel>
+                <Border
+                    Height="{Binding DataContext.ThumbnailHeight, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                    CornerRadius="6"
+                    ClipToBounds="True"
+                    Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">
+                    <Grid>
+                        <Image Source="{Binding Thumbnail}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                        <Border
+                            Margin="6"
+                            Padding="6,2"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Top"
+                            CornerRadius="4"
+                            Background="{DynamicResource SystemFillColorCriticalBackgroundBrush}"
+                            Visibility="{Binding IsMissing, Converter={StaticResource Visible}}">
+                            <TextBlock Text="Missing" FontSize="11" Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
+                        </Border>
+                        <Border
+                            Margin="6"
+                            Padding="4"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            CornerRadius="4"
+                            Background="#99000000"
+                            ToolTip="Annotations can still be edited"
+                            Visibility="{Binding IsEditable, Converter={StaticResource Visible}}">
+                            <ui:SymbolIcon Symbol="Edit16" FontSize="12" Foreground="White" />
+                        </Border>
+                        <!-- Recordings and GIFs: a play mark with the length, or GIF -->
+                        <Border
+                            Margin="6"
+                            Padding="5,2,7,2"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Bottom"
+                            CornerRadius="4"
+                            Background="#99000000"
+                            Visibility="{Binding VideoBadge, Converter={x:Static vm:Converters.NotNullToVisible}}">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Play16" Filled="True" FontSize="11" Foreground="White" Margin="0,0,4,0" />
+                                <TextBlock Text="{Binding VideoBadge}" FontSize="11" Foreground="White" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+                <TextBlock Margin="2,8,2,0" Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+                <TextBlock Margin="2,2,2,0" Text="{Binding Details}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- List view: one row per item; the column widths match the header above the list -->
+        <DataTemplate x:Key="RowTemplate" DataType="{x:Type vm:LibraryItemViewModel}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="64" />
+                    <ColumnDefinition Width="*" MinWidth="80" />
+                    <ColumnDefinition Width="96" />
+                    <ColumnDefinition Width="120" />
+                    <ColumnDefinition Width="132" />
+                    <ColumnDefinition Width="104" />
+                    <ColumnDefinition Width="64" />
+                    <ColumnDefinition Width="76" />
+                </Grid.ColumnDefinitions>
+                <Border Width="54" Height="36" HorizontalAlignment="Left" CornerRadius="4" ClipToBounds="True" Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">
+                    <Image Source="{Binding Thumbnail}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                </Border>
+                <DockPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <Border
+                        DockPanel.Dock="Right"
+                        Margin="8,0,0,0"
+                        Padding="6,1"
+                        CornerRadius="4"
+                        Background="{DynamicResource SystemFillColorCriticalBackgroundBrush}"
+                        Visibility="{Binding IsMissing, Converter={StaticResource Visible}}">
+                        <TextBlock Text="Missing" FontSize="11" Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
+                    </Border>
+                    <ui:SymbolIcon
+                        DockPanel.Dock="Right"
+                        Margin="8,0,0,0"
+                        Symbol="Edit16"
+                        FontSize="12"
+                        ToolTip="Annotations can still be edited"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Visibility="{Binding IsEditable, Converter={StaticResource Visible}}" />
+                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+                </DockPanel>
+                <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{Binding TypeName}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <TextBlock Grid.Column="3" VerticalAlignment="Center" Margin="0,0,8,0" Text="{Binding AppName}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="{Binding When}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <TextBlock Grid.Column="5" VerticalAlignment="Center" Text="{Binding Dimensions}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <TextBlock Grid.Column="6" VerticalAlignment="Center" Text="{Binding LengthText}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <TextBlock Grid.Column="7" VerticalAlignment="Center" Margin="0,0,8,0" HorizontalAlignment="Right" Text="{Binding FileSize}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            </Grid>
+        </DataTemplate>
+
+        <!-- A sidebar entry: the name, with its count on the right -->
+        <DataTemplate x:Key="FacetTemplate" DataType="{x:Type vm:LibraryFacet}">
+            <DockPanel>
+                <!-- The entry's own colour, dimmed: it stays readable on the selected entry's accent -->
+                <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" Text="{Binding Count}" Opacity="0.7" />
+                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+        </DataTemplate>
+
+        <Style x:Key="FacetList" TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="ItemTemplate" Value="{StaticResource FacetTemplate}" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                        <Setter Property="Padding" Value="10,6" />
+                        <Setter Property="Margin" Value="0,1" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SectionHeader" TargetType="TextBlock">
+            <Setter Property="Margin" Value="10,0,0,6" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+
+        <!-- A list column header: sorts by its column, or turns the sort around when it is already the sort -->
+        <Style x:Key="ColumnHeader" TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+            <Setter Property="Appearance" Value="Transparent" />
+            <Setter Property="Padding" Value="0,4" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="Command" Value="{Binding SortByCommand}" />
+        </Style>
+
+        <Style x:Key="ViewToggle" TargetType="RadioButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="Margin" Value="2,0,0,0" />
+            <Setter Property="MinWidth" Value="34" />
+        </Style>
     </ui:FluentWindow.Resources>
 
     <Grid x:Name="Root">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -38,10 +195,9 @@
             </ui:TitleBar.Icon>
         </ui:TitleBar>
 
-        <!-- Header: title, search and filters on the left, actions on the right -->
+        <!-- Header: title on the left, actions on the right -->
         <Grid Grid.Row="1" Margin="24,4,24,12">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
@@ -53,18 +209,7 @@
                 FontWeight="SemiBold"
                 Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
 
-            <StackPanel Grid.Column="1" Margin="24,0,12,0" Orientation="Horizontal" VerticalAlignment="Center">
-                <ui:TextBox
-                    x:Name="SearchBox"
-                    Width="260"
-                    PlaceholderText="Search titles, apps and text"
-                    Icon="{ui:SymbolIcon Search24}"
-                    ClearButtonEnabled="True"
-                    Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
-                <StackPanel x:Name="FilterButtons" Margin="12,0,0,0" Orientation="Horizontal" />
-            </StackPanel>
-
-            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                 <ui:Button Margin="0,0,8,0" Appearance="Primary" Content="Capture" Icon="{ui:SymbolIcon Screenshot24}" Command="{Binding CaptureRegionCommand}" />
                 <ui:Button Margin="0,0,8,0" Content="Record" Icon="{ui:SymbolIcon Record24}" Command="{Binding RecordCommand}" />
                 <!-- Only once a stream key is saved in Settings > Live streaming -->
@@ -74,160 +219,233 @@
             </StackPanel>
         </Grid>
 
-        <StackPanel Grid.Row="2">
-            <!-- Items whose files were moved or deleted outside Grably -->
-            <Border
-                Margin="24,0,24,12"
-                Padding="12,8"
-                CornerRadius="6"
-                Background="{DynamicResource SystemFillColorCautionBackgroundBrush}"
-                Visibility="{Binding MissingCount, Converter={x:Static vm:Converters.PositiveToVisible}}">
-                <DockPanel>
-                    <ui:Button DockPanel.Dock="Right" Content="Remove from library" Command="{Binding RemoveMissingCommand}" />
-                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding MissingText}" />
-                </DockPanel>
-            </Border>
-            <TextBlock
-                Margin="28,0,24,12"
-                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                Text="{Binding TruncatedText}"
-                Visibility="{Binding IsTruncated, Converter={StaticResource Visible}}" />
-        </StackPanel>
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
-        <!-- The grid of captures -->
-        <ListBox
-            x:Name="ItemsList"
-            Grid.Row="3"
-            Margin="16,0,16,8"
-            Padding="0"
-            BorderThickness="0"
-            Background="Transparent"
-            ItemsSource="{Binding Items}"
-            SelectionMode="Extended"
-            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-            VirtualizingPanel.IsVirtualizing="True"
-            VirtualizingPanel.VirtualizationMode="Recycling"
-            VirtualizingPanel.ScrollUnit="Pixel"
-            MouseDoubleClick="ItemsList_MouseDoubleClick"
-            PreviewMouseLeftButtonDown="ItemsList_PreviewMouseLeftButtonDown"
-            PreviewMouseMove="ItemsList_PreviewMouseMove"
-            KeyDown="ItemsList_KeyDown">
-            <ListBox.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <vwp:VirtualizingWrapPanel ItemSize="252,226" SpacingMode="Uniform" StretchItems="False" />
-                </ItemsPanelTemplate>
-            </ListBox.ItemsPanel>
-            <ListBox.ItemContainerStyle>
-                <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
-                    <Setter Property="Padding" Value="6" />
-                    <Setter Property="Margin" Value="2" />
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                </Style>
-            </ListBox.ItemContainerStyle>
-            <ListBox.ContextMenu>
-                <ContextMenu>
-                    <MenuItem Header="Open" InputGestureText="Enter" Click="Open_Click">
-                        <MenuItem.Icon>
-                            <ui:SymbolIcon Symbol="Edit24" />
-                        </MenuItem.Icon>
-                    </MenuItem>
-                    <MenuItem Header="Copy image" InputGestureText="Ctrl+C" Click="CopyImage_Click">
-                        <MenuItem.Icon>
-                            <ui:SymbolIcon Symbol="Copy24" />
-                        </MenuItem.Icon>
-                    </MenuItem>
-                    <MenuItem Header="Copy path" Click="CopyPath_Click">
-                        <MenuItem.Icon>
-                            <ui:SymbolIcon Symbol="DocumentCopy24" />
-                        </MenuItem.Icon>
-                    </MenuItem>
-                    <MenuItem Header="Show in folder" Click="ShowInFolder_Click">
-                        <MenuItem.Icon>
-                            <ui:SymbolIcon Symbol="FolderOpen24" />
-                        </MenuItem.Icon>
-                    </MenuItem>
-                    <Separator />
-                    <MenuItem Header="Rename" InputGestureText="F2" Click="Rename_Click">
-                        <MenuItem.Icon>
-                            <ui:SymbolIcon Symbol="Rename24" />
-                        </MenuItem.Icon>
-                    </MenuItem>
-                    <MenuItem Header="Delete" InputGestureText="Del" Click="Delete_Click">
-                        <MenuItem.Icon>
-                            <ui:SymbolIcon Symbol="Delete24" />
-                        </MenuItem.Icon>
-                    </MenuItem>
-                </ContextMenu>
-            </ListBox.ContextMenu>
-            <ListBox.ItemTemplate>
-                <DataTemplate DataType="{x:Type vm:LibraryItemViewModel}">
-                    <StackPanel>
-                        <Border Height="150" CornerRadius="6" ClipToBounds="True" Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">
-                            <Grid>
-                                <Image Source="{Binding Thumbnail}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
-                                <Border
-                                    Margin="6"
-                                    Padding="6,2"
-                                    HorizontalAlignment="Left"
-                                    VerticalAlignment="Top"
-                                    CornerRadius="4"
-                                    Background="{DynamicResource SystemFillColorCriticalBackgroundBrush}"
-                                    Visibility="{Binding IsMissing, Converter={StaticResource Visible}}">
-                                    <TextBlock Text="Missing" FontSize="11" Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
-                                </Border>
-                                <Border
-                                    Margin="6"
-                                    Padding="4"
-                                    HorizontalAlignment="Right"
-                                    VerticalAlignment="Top"
-                                    CornerRadius="4"
-                                    Background="#99000000"
-                                    ToolTip="Annotations can still be edited"
-                                    Visibility="{Binding IsEditable, Converter={StaticResource Visible}}">
-                                    <ui:SymbolIcon Symbol="Edit16" FontSize="12" Foreground="White" />
-                                </Border>
-                                <!-- Recordings and GIFs: a play mark with the length, or GIF -->
-                                <Border
-                                    Margin="6"
-                                    Padding="5,2,7,2"
-                                    HorizontalAlignment="Left"
-                                    VerticalAlignment="Bottom"
-                                    CornerRadius="4"
-                                    Background="#99000000"
-                                    Visibility="{Binding VideoBadge, Converter={x:Static vm:Converters.NotNullToVisible}}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <ui:SymbolIcon Symbol="Play16" Filled="True" FontSize="11" Foreground="White" Margin="0,0,4,0" />
-                                        <TextBlock Text="{Binding VideoBadge}" FontSize="11" Foreground="White" />
-                                    </StackPanel>
-                                </Border>
-                            </Grid>
-                        </Border>
-                        <TextBlock Margin="2,8,2,0" Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
-                        <TextBlock Margin="2,2,2,0" Text="{Binding Details}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            <!-- Sidebar: filter by type and by the app the captures came from -->
+            <ScrollViewer Grid.Column="0" Margin="16,0,0,8" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="0,4,8,0">
+                    <TextBlock Style="{StaticResource SectionHeader}" Text="Type" />
+                    <ListBox
+                        x:Name="TypeList"
+                        Style="{StaticResource FacetList}"
+                        AutomationProperties.Name="Type"
+                        ItemsSource="{Binding Types}"
+                        SelectedItem="{Binding SelectedType}" />
+                    <TextBlock Style="{StaticResource SectionHeader}" Margin="10,20,0,6" Text="Apps" />
+                    <ListBox
+                        x:Name="AppList"
+                        Style="{StaticResource FacetList}"
+                        AutomationProperties.Name="Apps"
+                        ItemsSource="{Binding Apps}"
+                        SelectedItem="{Binding SelectedApp}" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Toolbar: search on the left; sort, view and tile size on the right -->
+                <DockPanel Grid.Row="0" Margin="16,0,24,12">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Margin="16,0,8,0" VerticalAlignment="Center" Text="Sort by" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <ComboBox
+                            x:Name="SortChoice"
+                            MinWidth="110"
+                            AutomationProperties.Name="Sort by"
+                            ItemsSource="{Binding SortOptions}"
+                            DisplayMemberPath="Label"
+                            SelectedValuePath="Sort"
+                            SelectedValue="{Binding Sort}" />
+                        <ui:Button
+                            Margin="4,0,0,0"
+                            Padding="8,7"
+                            Appearance="Transparent"
+                            AutomationProperties.Name="Sort direction"
+                            ToolTip="{Binding SortDirectionTip}"
+                            Command="{Binding ToggleSortDirectionCommand}">
+                            <ui:SymbolIcon Symbol="{Binding SortDirectionSymbol}" />
+                        </ui:Button>
+
+                        <Rectangle Width="1" Height="24" Margin="12,0,10,0" Fill="{DynamicResource ControlStrokeColorDefaultBrush}" />
+
+                        <RadioButton Style="{StaticResource ViewToggle}" GroupName="View" ToolTip="Grid" AutomationProperties.Name="Grid view" IsChecked="{Binding IsGridView}">
+                            <ui:SymbolIcon Symbol="GridDots24" />
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource ViewToggle}" GroupName="View" ToolTip="List" AutomationProperties.Name="List view" IsChecked="{Binding IsListView}">
+                            <ui:SymbolIcon Symbol="TextBulletListLtr24" />
+                        </RadioButton>
+
+                        <Rectangle Width="1" Height="24" Margin="12,0,10,0" Fill="{DynamicResource ControlStrokeColorDefaultBrush}" />
+
+                        <StackPanel Orientation="Horizontal" IsEnabled="{Binding IsGridView}" ToolTip="Tile size">
+                            <RadioButton Style="{StaticResource ViewToggle}" GroupName="Size" Content="S" ToolTip="Small tiles" AutomationProperties.Name="Small tiles" IsChecked="{Binding IsSmallTiles}" />
+                            <RadioButton Style="{StaticResource ViewToggle}" GroupName="Size" Content="M" ToolTip="Medium tiles" AutomationProperties.Name="Medium tiles" IsChecked="{Binding IsMediumTiles}" />
+                            <RadioButton Style="{StaticResource ViewToggle}" GroupName="Size" Content="L" ToolTip="Large tiles" AutomationProperties.Name="Large tiles" IsChecked="{Binding IsLargeTiles}" />
+                        </StackPanel>
                     </StackPanel>
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
 
-        <!-- Nothing captured yet -->
-        <StackPanel
-            Grid.Row="3"
-            MaxWidth="440"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center"
-            Visibility="{Binding IsLibraryEmpty, Converter={StaticResource Visible}}">
-            <Image Width="96" Height="96" Margin="0,0,0,20" Source="pack://application:,,,/Assets/grably-app-icon.png" RenderOptions.BitmapScalingMode="HighQuality" />
-            <TextBlock HorizontalAlignment="Center" Text="{Binding EmptyTitle}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-            <TextBlock Margin="0,8,0,0" Text="{Binding EmptyHint}" TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-        </StackPanel>
+                    <ui:TextBox
+                        x:Name="SearchBox"
+                        MaxWidth="320"
+                        HorizontalAlignment="Left"
+                        PlaceholderText="Search titles, apps and text"
+                        Icon="{ui:SymbolIcon Search24}"
+                        ClearButtonEnabled="True"
+                        Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+                </DockPanel>
 
-        <!-- A search or filter matched nothing -->
-        <TextBlock
-            Grid.Row="3"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center"
-            Text="Nothing matches. Try other words or another filter."
-            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-            Visibility="{Binding HasNoResults, Converter={StaticResource Visible}}" />
+                <StackPanel Grid.Row="1">
+                    <!-- Items whose files were moved or deleted outside Grably -->
+                    <Border
+                        Margin="16,0,24,12"
+                        Padding="12,8"
+                        CornerRadius="6"
+                        Background="{DynamicResource SystemFillColorCautionBackgroundBrush}"
+                        Visibility="{Binding MissingCount, Converter={x:Static vm:Converters.PositiveToVisible}}">
+                        <DockPanel>
+                            <ui:Button DockPanel.Dock="Right" Content="Remove from library" Command="{Binding RemoveMissingCommand}" />
+                            <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding MissingText}" />
+                        </DockPanel>
+                    </Border>
+                    <TextBlock
+                        Margin="20,0,24,12"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="{Binding TruncatedText}"
+                        Visibility="{Binding IsTruncated, Converter={StaticResource Visible}}" />
+                </StackPanel>
+
+                <!-- List view column headers: the rows' columns; its width follows the list's (see AlignListHeader) -->
+                <Grid
+                    x:Name="ListHeader"
+                    Grid.Row="2"
+                    Margin="16,0,0,2"
+                    HorizontalAlignment="Left"
+                    Visibility="{Binding IsListView, Converter={StaticResource Visible}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="64" />
+                        <ColumnDefinition Width="*" MinWidth="80" />
+                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="120" />
+                        <ColumnDefinition Width="132" />
+                        <ColumnDefinition Width="104" />
+                        <ColumnDefinition Width="64" />
+                        <ColumnDefinition Width="76" />
+                    </Grid.ColumnDefinitions>
+                    <ui:Button Grid.Column="1" Style="{StaticResource ColumnHeader}" Content="Name" ToolTip="Sort by name" CommandParameter="{x:Static lib:LibrarySort.Name}" />
+                    <ui:Button Grid.Column="2" Style="{StaticResource ColumnHeader}" Content="Type" ToolTip="Sort by type" CommandParameter="{x:Static lib:LibrarySort.Type}" />
+                    <ui:Button Grid.Column="3" Style="{StaticResource ColumnHeader}" Content="App" ToolTip="Sort by app" CommandParameter="{x:Static lib:LibrarySort.App}" />
+                    <ui:Button Grid.Column="4" Style="{StaticResource ColumnHeader}" Content="Date" ToolTip="Sort by date" CommandParameter="{x:Static lib:LibrarySort.Date}" />
+                    <TextBlock Grid.Column="5" VerticalAlignment="Center" FontSize="12" Text="Dimensions" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <ui:Button Grid.Column="6" Style="{StaticResource ColumnHeader}" Content="Length" ToolTip="Sort by length" CommandParameter="{x:Static lib:LibrarySort.Length}" />
+                    <ui:Button Grid.Column="7" Style="{StaticResource ColumnHeader}" HorizontalContentAlignment="Right" Margin="0,0,8,0" Content="Size" ToolTip="Sort by file size" CommandParameter="{x:Static lib:LibrarySort.Size}" />
+                </Grid>
+
+                <!-- The captures -->
+                <ListBox
+                    x:Name="ItemsList"
+                    Grid.Row="3"
+                    Margin="8,0,16,8"
+                    Padding="0"
+                    BorderThickness="0"
+                    Background="Transparent"
+                    AutomationProperties.Name="Captures"
+                    ItemsSource="{Binding Items}"
+                    SelectionMode="Extended"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    VirtualizingPanel.IsVirtualizing="True"
+                    VirtualizingPanel.VirtualizationMode="Recycling"
+                    VirtualizingPanel.ScrollUnit="Pixel"
+                    MouseDoubleClick="ItemsList_MouseDoubleClick"
+                    PreviewMouseLeftButtonDown="ItemsList_PreviewMouseLeftButtonDown"
+                    PreviewMouseMove="ItemsList_PreviewMouseMove"
+                    KeyDown="ItemsList_KeyDown">
+                    <ListBox.Style>
+                        <Style TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
+                            <Setter Property="ItemsPanel" Value="{StaticResource GridPanel}" />
+                            <Setter Property="ItemTemplate" Value="{StaticResource TileTemplate}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsListView}" Value="True">
+                                    <Setter Property="ItemsPanel" Value="{StaticResource ListPanel}" />
+                                    <Setter Property="ItemTemplate" Value="{StaticResource RowTemplate}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ListBox.Style>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                            <Setter Property="Padding" Value="6" />
+                            <Setter Property="Margin" Value="2" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Open" InputGestureText="Enter" Click="Open_Click">
+                                <MenuItem.Icon>
+                                    <ui:SymbolIcon Symbol="Edit24" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="Copy image" InputGestureText="Ctrl+C" Click="CopyImage_Click">
+                                <MenuItem.Icon>
+                                    <ui:SymbolIcon Symbol="Copy24" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="Copy path" Click="CopyPath_Click">
+                                <MenuItem.Icon>
+                                    <ui:SymbolIcon Symbol="DocumentCopy24" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="Show in folder" Click="ShowInFolder_Click">
+                                <MenuItem.Icon>
+                                    <ui:SymbolIcon Symbol="FolderOpen24" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <Separator />
+                            <MenuItem Header="Rename" InputGestureText="F2" Click="Rename_Click">
+                                <MenuItem.Icon>
+                                    <ui:SymbolIcon Symbol="Rename24" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="Delete" InputGestureText="Del" Click="Delete_Click">
+                                <MenuItem.Icon>
+                                    <ui:SymbolIcon Symbol="Delete24" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
+                </ListBox>
+
+                <!-- Nothing captured yet -->
+                <StackPanel
+                    Grid.Row="0"
+                    Grid.RowSpan="4"
+                    MaxWidth="440"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Visibility="{Binding IsLibraryEmpty, Converter={StaticResource Visible}}">
+                    <Image Width="96" Height="96" Margin="0,0,0,20" Source="pack://application:,,,/Assets/grably-app-icon.png" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <TextBlock HorizontalAlignment="Center" Text="{Binding EmptyTitle}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <TextBlock Margin="0,8,0,0" Text="{Binding EmptyHint}" TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+
+                <!-- A search or filter matched nothing -->
+                <TextBlock
+                    Grid.Row="3"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Text="Nothing matches. Try other words, another type or another app."
+                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                    Visibility="{Binding HasNoResults, Converter={StaticResource Visible}}" />
+            </Grid>
+        </Grid>
     </Grid>
 </ui:FluentWindow>

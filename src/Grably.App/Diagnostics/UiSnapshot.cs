@@ -32,7 +32,7 @@ namespace Grably.App.Diagnostics;
 internal static class UiSnapshot
 {
     private const string Known =
-        "Library, LibraryShowcase, LibraryEmpty, Settings, SettingsConflict, SettingsYouTube, Editor, Trim, PreRecord, PreRecordUnavailable, "
+        "Library, LibraryShowcase, LibraryList, LibrarySmall, LibraryLarge, LibraryFiltered, LibraryEmpty, Settings, SettingsConflict, SettingsYouTube, Editor, Trim, PreRecord, PreRecordUnavailable, "
         + "PreLive, PreLiveYouTube, RecordingBar, LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust";
 
     /// <summary>Tall enough for the whole Settings page in one image.</summary>
@@ -82,6 +82,10 @@ internal static class UiSnapshot
             {
                 "library" => RenderWindow(SampleLibrary(services, scratch, withItems: true)),
                 "libraryshowcase" => RenderWindow(SampleLibrary(services, scratch, withItems: true, showcase: true)),
+                "librarylist" => RenderWindow(SampleLibrary(services, scratch, withItems: true, showcase: true, view: Core.Settings.LibraryView.List)),
+                "librarysmall" => RenderWindow(SampleLibrary(services, scratch, withItems: true, showcase: true, size: Core.Settings.LibraryTileSize.Small)),
+                "librarylarge" => RenderWindow(SampleLibrary(services, scratch, withItems: true, showcase: true, size: Core.Settings.LibraryTileSize.Large)),
+                "libraryfiltered" => RenderWindow(SampleLibrary(services, scratch, withItems: true, showcase: true, app: "chrome")),
                 "libraryempty" => RenderWindow(SampleLibrary(services, scratch, withItems: false)),
                 "settings" => RenderWindow(SampleSettings(services, conflict: false), height: SettingsHeight),
                 "settingsconflict" => RenderWindow(SampleSettings(services, conflict: true), height: SettingsHeight),
@@ -293,7 +297,13 @@ internal static class UiSnapshot
 
     /// <summary>The Library over a throwaway library with a few screenshots: editable, plain and missing.</summary>
     /// <param name="showcase">For the README: no missing file, and a recording and a GIF among the screenshots.</param>
-    private static LibraryWindow SampleLibrary(IServiceProvider services, string folder, bool withItems, bool showcase = false)
+    /// <param name="view">How the items are shown; the user's saved choice is neither used nor changed.</param>
+    /// <param name="app">Only the items from this app, chosen in the sidebar.</param>
+    private static LibraryWindow SampleLibrary(
+        IServiceProvider services, string folder, bool withItems, bool showcase = false,
+        Core.Settings.LibraryView view = Core.Settings.LibraryView.Grid,
+        Core.Settings.LibraryTileSize size = Core.Settings.LibraryTileSize.Medium,
+        string? app = null)
     {
         var paths = new AppPaths(
             Path.Combine(folder, "roaming"), Path.Combine(folder, "local"), Path.Combine(folder, "Pictures"), Path.Combine(folder, "Videos"));
@@ -362,6 +372,7 @@ internal static class UiSnapshot
         }
 
         var viewModel = ActivatorUtilities.CreateInstance<LibraryViewModel>(services, library);
+        viewModel.ShowForSnapshot(view, size, app);
         return ActivatorUtilities.CreateInstance<LibraryWindow>(services, viewModel);
     }
 

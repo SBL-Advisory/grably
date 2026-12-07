@@ -71,6 +71,20 @@ function Wait-NewPng([string]$Folder, [int]$Count, [double]$Seconds = 6) {
 
 function Get-PngCount([string]$Folder) { @(Get-ChildItem $Folder -Filter *.png -ErrorAction SilentlyContinue).Count }
 
+# The process name of the window in front (what Grably records as a capture's app), or $null.
+function Get-ForegroundProcessName {
+    if (-not ('E2E.Foreground' -as [type])) {
+        Add-Type -Namespace E2E -Name Foreground -MemberDefinition @'
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+'@
+    }
+    $owner = 0
+    [void][E2E.Foreground]::GetWindowThreadProcessId([E2E.Foreground]::GetForegroundWindow(), [ref]$owner)
+    if ($owner -eq 0) { return $null }
+    (Get-Process -Id $owner -ErrorAction SilentlyContinue).ProcessName
+}
+
 function Test-WindowVisible([string]$Title, [double]$Seconds = 0.3, [switch]$Contains) {
     $cliArgs = @('wait-window', $Title, "$Seconds")
     if ($Contains) { $cliArgs += '--contains' }
