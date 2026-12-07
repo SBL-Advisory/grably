@@ -74,7 +74,7 @@ These scripts click and type, so nobody may use the PC while they run. See [test
   - End stream: the recording opens in the trim editor; with "Save a recording" off, nothing is saved and Grably says the stream has ended
   - with a wrong key: the bar stays at Reconnecting, and after a few tries Grably suggests checking the key
   - Remove the key, then Go live: Settings opens and says why
-- [ ] **The Google OAuth client** (#45): the Google Cloud project, consent screen and Desktop app client exist ([YOUTUBE-SETUP.md](YOUTUBE-SETUP.md)), and the repository secrets `GRABLY_YOUTUBE_CLIENT_ID` and `GRABLY_YOUTUBE_CLIENT_SECRET` are set, so the release can sign in. Before a release for everyone: the app is verified by Google and the API quota raised.
+- [ ] **The Google OAuth client** (#45): the Google Cloud project, consent screen and Desktop app client exist ([YOUTUBE-SETUP.md](YOUTUBE-SETUP.md)), and the repository secrets `GRABLY_YOUTUBE_CLIENT_ID` and `GRABLY_YOUTUBE_CLIENT_SECRET` are set, so the release can sign in. The consent screen links to `sbladvisory.com/work/grably`, its `/privacy` and its `/terms` (live once SBL-Advisory/sbl-advisory#243 is deployed), with sbladvisory.com verified in Search Console. Before a release for everyone: the app is verified by Google and the API quota raised.
 - [ ] **Go live by signing in to YouTube** (#45), with a build that has the client:
   - `grably-dev youtube-test --real` signs in, makes a private broadcast, goes live and ends it, and PASSes
   - signed out, Go live from the tray: the browser opens Google's page; pick the account and the channel; the browser says "You are signed in", and Grably goes on to pick the area with no trip to Settings
