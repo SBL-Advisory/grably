@@ -86,12 +86,12 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Equal("zebra apple demo editor desktop", Titles(vm));
         Assert.Equal(["All apps", "chrome", "Code", "Other"], vm.Apps.Select(a => a.Label));
         Assert.Equal(new Dictionary<string, int> { ["All apps"] = 5, ["chrome"] = 3, ["Code"] = 1, ["Other"] = 1 }, Counts(vm.Apps));
-        Assert.Equal(new Dictionary<string, int> { ["All"] = 5, ["Screenshots"] = 4, ["Recordings"] = 1, ["GIFs"] = 0 }, Counts(vm.Types));
+        Assert.Equal(new Dictionary<string, int> { ["All"] = 5, ["Screenshots"] = 4, ["Recordings"] = 1, ["GIFs"] = 0, ["Sound"] = 0 }, Counts(vm.Types));
 
         vm.SelectedApp = vm.Apps.Single(a => a.Label == "chrome");
 
         Assert.Equal("zebra apple demo", Titles(vm));
-        Assert.Equal(new Dictionary<string, int> { ["All"] = 3, ["Screenshots"] = 2, ["Recordings"] = 1, ["GIFs"] = 0 }, Counts(vm.Types));
+        Assert.Equal(new Dictionary<string, int> { ["All"] = 3, ["Screenshots"] = 2, ["Recordings"] = 1, ["GIFs"] = 0, ["Sound"] = 0 }, Counts(vm.Types));
 
         vm.SelectedType = vm.Types.Single(t => t.Type == LibraryFilter.Screenshots);
 

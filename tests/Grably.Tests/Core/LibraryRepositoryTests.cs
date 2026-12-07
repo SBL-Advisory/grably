@@ -328,6 +328,20 @@ public sealed class LibraryRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void Sound_items_round_trip_and_filter_and_count_as_their_own_kind()
+    {
+        var repository = SortSamples();
+        repository.Add(Shot("talk", DateTime.UtcNow, "chrome") with { Kind = LibraryItemKind.Audio, FilePath = Path.Combine(_folder, "talk.m4a"), Width = 0, Height = 0, DurationMs = 95_000 });
+
+        var sound = Assert.Single(repository.Query(new LibraryQuery(Kind: LibraryItemKind.Audio)));
+        Assert.Equal(("talk", LibraryItemKind.Audio, 95_000L), (sound.Title, sound.Kind, sound.DurationMs));
+        Assert.Equal(1, repository.KindCounts()[LibraryItemKind.Audio]);
+        Assert.Equal(1, repository.KindCounts("chrome")[LibraryItemKind.Audio]);
+        Assert.Equal(new LibraryAppCount("chrome", 1), Assert.Single(repository.AppCounts(LibraryItemKind.Audio)));
+        Assert.DoesNotContain(repository.WithoutText(10, []), i => i.Kind == LibraryItemKind.Audio); // never sent to text recognition
+    }
+
+    [Fact]
     public void Sorting_a_large_library_by_app_is_quick_named_or_not()
     {
         var repository = new LibraryRepository(DbPath);

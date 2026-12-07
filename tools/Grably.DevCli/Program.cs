@@ -34,7 +34,7 @@ internal static class Program
         ("wait-window <title> [seconds] [--contains]", "Wait until a window with that title (or containing it) is visible (default 5 s)."),
         ("render <doc.json image.png | project.grably> --out f.png", "Flatten annotations over their image with the app's renderer."),
         ("project <project.grably>", "List a project's image path, size, crop and annotations."),
-        ("library [--search text] [--kind screenshot|recording|gif] [--app name|none] [--sort date|name|size|type|app|length] [--asc] [--expect-file f.png [--editable] [--expect-app name]]",
+        ("library [--search text] [--kind screenshot|recording|gif|audio] [--app name|none] [--sort date|name|size|type|app|length] [--asc] [--expect-file f.png [--editable] [--expect-app name]]",
             "List the library (newest first unless sorted); with --expect-file, PASS if that file is in it (with its project, from that app)."),
         ("library apps [--kind k]", "List the apps items came from, with how many items each has (as the Library's sidebar does)."),
         ("ocr <image> | --selftest [--out f.png]", "Read the text in an image with Windows OCR; --selftest renders known text (saved with --out) and checks it."),
@@ -57,8 +57,8 @@ internal static class Program
         ("effects-test [--keep]", "Test pattern with a scripted pointer, click, shortcut and a generated camera: PASS if each is in the video."),
         ("recovery-test", "Kill a test-pattern recording mid-way, then save it as Grably does at startup: PASS if it plays."),
         ("window-test [--keep]", "Record a test window while it grows, is minimised, restored and closed: PASS if all are handled."),
-        ("export (video | --sample) --keep a-b,c-d [--format mp4|gif] [--height H] [--out f]",
-            "Export kept ranges (seconds); PASS if the length is the kept total within one frame (a GIF must also decode)."),
+        ("export (video | --sample) --keep a-b,c-d [--format mp4|gif|m4a] [--height H] [--out f]",
+            "Export kept ranges (seconds); PASS if the length is the kept total within one frame (a GIF must also decode; an M4A must be AAC only, branded M4A, and with --sample never silent)."),
     ];
 
     private static int Main(string[] args)

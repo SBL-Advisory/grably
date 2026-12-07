@@ -105,4 +105,28 @@ public class EditListTests
         Assert.Contains("[0:v]trim=start=0.983333:end=3.983333", graph);
         Assert.Equal(["-f", "gif", "-y", "out.gif"], args.TakeLast(4));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_sound_only_export_cuts_and_joins_the_sound_and_never_touches_the_picture(bool severalParts)
+    {
+        var edits = EditList.Whole(S(60)).Trim(S(5), S(50));
+        if (severalParts)
+        {
+            edits = edits.Cut(new TimeRange(S(20), S(30)));
+        }
+
+        // No encoder and no size: the picture plays no part.
+        var args = FfmpegArguments.Export("in.mp4", edits, new ExportSettings(ExportFormat.Audio), hasAudio: true, null, VideoQuality.High, 0, 0, 30, "out.m4a");
+        var graph = args[args.ToList().IndexOf("-filter_complex") + 1];
+
+        Assert.DoesNotContain("[0:v]", graph);
+        Assert.DoesNotContain(args, a => a.StartsWith("-c:v", StringComparison.Ordinal) || a == "-r" || a == "-g");
+        Assert.Contains("[0:a]atrim=start=5:end=" + (severalParts ? "20" : "50") + ",asetpts=PTS-STARTPTS[a0];", graph);
+        Assert.EndsWith(severalParts ? "[a0][a1]concat=n=2:v=0:a=1[a]" : "[a0]concat=n=1:v=0:a=1[a]", graph);
+        Assert.Equal(["-map", "[a]", "-vn", "-c:a", "aac", "-b:a", "192k"], args.SkipWhile(a => a != "-map").Take(7));
+        Assert.Equal(["-brand", "M4A ", "-movflags", "+faststart", "-f", "mp4", "-y", "out.m4a"], args.TakeLast(8)); // the mp4 muxer, branded M4A
+        Assert.Contains("pipe:1", args); // progress
+    }
 }

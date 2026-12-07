@@ -5,6 +5,9 @@ public enum LibraryItemKind
     Screenshot,
     Recording,
     Gif,
+
+    /// <summary>A recording's sound only (M4A). An older Grably lists these as screenshots.</summary>
+    Audio,
 }
 
 /// <summary>

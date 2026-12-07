@@ -28,7 +28,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build/pack.ps1              
 grably-dev record --pattern --seconds 5 | record --monitor 0 | bench --monitor 1    # recording engine checks (ffprobe, colours, drops)
 grably-dev synctest --seconds 10 --pause | exclusion-test                          # audio/video sync (no sound played); chrome stays out of captures
 grably-dev effects-test [--keep]                                                   # highlight, click ring, caption and camera drawn into a recording
-grably-dev export --sample --keep 1-3,5-8.5 [--format gif] [--height 720]          # trim export: length, sound, size and frame-exact cuts (or a video file)
+grably-dev export --sample --keep 1-3,5-8.5 [--format gif|m4a] [--height 720]      # trim export: length, sound, size and frame-exact cuts (or a video file); m4a: sound only
 grably-dev library [--kind k] [--app name|none] [--sort name] [--asc] | library apps # the library as the Library window filters and sorts it
 grably-dev windows | app-icons                                                     # each window's app as a capture names it; save and check every app's icon
 grably-dev window-test | recovery-test | ocr --selftest                            # a window resized, minimised and closed; a killed recording saved; OCR in five looks

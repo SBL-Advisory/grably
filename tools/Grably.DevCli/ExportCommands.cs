@@ -23,7 +23,13 @@ internal static class ExportCommands
         var sample = args.Contains("--sample");
         var input = sample ? MakeSample(ffmpeg, paths) : args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal))
             ?? throw new ArgumentException("export expects a video file or --sample.");
-        var format = (OptionValue(args, "--format") ?? "mp4") == "gif" ? ExportFormat.Gif : ExportFormat.Mp4;
+        var format = (OptionValue(args, "--format") ?? "mp4") switch
+        {
+            "mp4" => ExportFormat.Mp4,
+            "gif" => ExportFormat.Gif,
+            "m4a" => ExportFormat.Audio,
+            var other => throw new ArgumentException($"Unknown format '{other}'. Known: mp4, gif, m4a."),
+        };
         var info = VideoTools.ProbeAsync(ffmpeg, input).GetAwaiter().GetResult();
         var edits = EditList.Whole(info.Duration);
         if (OptionValue(args, "--keep") is { } keep)
@@ -35,7 +41,7 @@ internal static class ExportCommands
 
         var height = OptionValue(args, "--height") is { } h ? int.Parse(h, CultureInfo.InvariantCulture) : (int?)null;
         var output = Path.GetFullPath(OptionValue(args, "--out")
-            ?? Path.Combine(paths.DefaultVideosFolder, $"grably-export-{DateTime.Now:yyyyMMdd-HHmmss}.{(format == ExportFormat.Gif ? "gif" : "mp4")}"));
+            ?? Path.Combine(paths.DefaultVideosFolder, $"grably-export-{DateTime.Now:yyyyMMdd-HHmmss}.{format switch { ExportFormat.Gif => "gif", ExportFormat.Audio => "m4a", _ => "mp4" }}"));
         Console.WriteLine($"INFO {Path.GetFileName(input)}: {info.Duration.TotalSeconds:0.000} s at {info.FrameRate:0.##} fps, sound {(info.HasAudio ? "yes" : "no")}; keeping {edits.Kept.Count} part(s), {edits.Duration.TotalSeconds:0.000} s");
 
         var lastShown = -1;
@@ -70,6 +76,10 @@ internal static class ExportCommands
                 failures += CheckCutFrames(ffmpeg, input, output, edits, info.FrameRate);
             }
         }
+        else if (format == ExportFormat.Audio)
+        {
+            failures += CheckSound(ffmpeg, output, sample);
+        }
         else
         {
             failures += Check(result.Width > 0 && output.EndsWith(".gif", StringComparison.OrdinalIgnoreCase), $"the GIF decodes ({result.Width}x{result.Height})");
@@ -101,6 +111,41 @@ internal static class ExportCommands
                 throw new InvalidOperationException($"The sample video could not be made: {errors}");
             }
         }
+    }
+
+    /// <summary>
+    /// A sound export: only an AAC stream, in an M4A-branded file; with <paramref name="steadyTone"/> (the sample's
+    /// constant 440 Hz tone) no silence anywhere, so the cuts joined real sound.
+    /// </summary>
+    private static int CheckSound(string ffmpeg, string file, bool steadyTone)
+    {
+        var (_, streams) = RunProbe(ffmpeg, ["-v", "error", "-show_entries", "stream=codec_type,codec_name:format_tags=major_brand", "-of", "default=nw=1", file]);
+        var lines = streams.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var failures = Check(!lines.Contains("codec_type=video"), "no picture in it");
+        failures += Check(lines.Contains("codec_name=aac") && lines.Count(l => l.StartsWith("codec_type=", StringComparison.Ordinal)) == 1, "one AAC sound stream");
+        failures += Check(lines.Any(l => l.Equals("TAG:major_brand=M4A", StringComparison.OrdinalIgnoreCase)), $"an M4A file ({lines.FirstOrDefault(l => l.StartsWith("TAG:major_brand", StringComparison.Ordinal)) ?? "no brand"})");
+        if (steadyTone)
+        {
+            var (_, log) = FfmpegProcess.RunAsync(ffmpeg, ["-hide_banner", "-loglevel", "info", "-i", file, "-af", "silencedetect=n=-40dB:d=0.1", "-f", "null", "-"], TimeSpan.FromMinutes(1))
+                .GetAwaiter().GetResult();
+            failures += Check(!log.Contains("silence_start", StringComparison.Ordinal), "the sound is never silent");
+        }
+
+        return failures;
+    }
+
+    private static (int Code, string Output) RunProbe(string ffmpeg, IReadOnlyList<string> args)
+    {
+        var info = new System.Diagnostics.ProcessStartInfo(FfmpegLocator.ProbeNextTo(ffmpeg)) { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
+        foreach (var arg in args)
+        {
+            info.ArgumentList.Add(arg);
+        }
+
+        using var process = System.Diagnostics.Process.Start(info)!;
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, output);
     }
 
     /// <summary>The first frame of each part of the export must be the recording's frame at that part's start.</summary>

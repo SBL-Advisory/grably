@@ -57,6 +57,11 @@ These scripts click and type, so nobody may use the PC while they run. See [test
   - an older library (from before #49) still lists its items under the process name until a new capture of that app names it, then all of that app's items take the name
   - trim a recording of an app and export it as MP4 and GIF, and save a frame from the trim editor: each keeps the app
   - kill Grably while recording a window, start it again and save the recording: it keeps the app
+- [ ] **Sound only (M4A)** (#51):
+  - export "Sound only (M4A)" from the trim editor with a few cuts: play it in Media Player and on a phone (iPhone and Android): the sound is there, the cuts fall in the right places, the length is the kept length
+  - right-click two recordings in the Library, "Save sound only": both M4As appear under "Sound" with a waveform and their length, and open in the default player
+  - a recording without sound: "Sound only" is disabled in the trim editor with its hint, and "Save sound only" says it has no sound
+  - "Copy image" is not offered on a sound, and Ctrl+C on one explains why
 - [ ] **Scrolling capture** of a browser page, a chat and a code editor, also at 125 % scaling. This is a known limit: pages that scroll by fractional pixels may stitch with mismatches (#12).
 - [ ] **Recovery:** kill Grably mid-recording, start it again, and try the Save / Delete / Later prompt (#16). Saving a killed recording is automated: `grably-dev recovery-test`.
 - [ ] **Effects:**

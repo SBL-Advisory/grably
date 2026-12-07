@@ -193,6 +193,11 @@ public static class FfmpegArguments
         string input, EditList edits, ExportSettings settings, bool hasAudio, VideoEncoder? encoder, VideoQuality quality,
         int outputWidth, int outputHeight, int fps, string output)
     {
+        if (settings.Format == ExportFormat.Audio)
+        {
+            return SoundExport(input, edits, output);
+        }
+
         var withAudio = hasAudio && settings.Format == ExportFormat.Mp4;
         var graph = new System.Text.StringBuilder();
         var joined = new System.Text.StringBuilder();
@@ -239,6 +244,31 @@ public static class FfmpegArguments
 
         args.AddRange(["-movflags", "+faststart", "-f", "mp4", "-y", output]);
         return args;
+    }
+
+    /// <summary>
+    /// The kept parts' sound only, joined and encoded as AAC (192 kb/s, as in the MP4s) in an M4A file. The picture is
+    /// never decoded. The mp4 muxer writes it with the M4A brand, which is what the ipod muxer would write; the
+    /// bundled ffmpeg has no ipod muxer and does not need one.
+    /// </summary>
+    private static List<string> SoundExport(string input, EditList edits, string output)
+    {
+        var graph = new System.Text.StringBuilder();
+        var joined = new System.Text.StringBuilder();
+        for (var i = 0; i < edits.Kept.Count; i++)
+        {
+            var part = edits.Kept[i];
+            graph.Append(CultureInfo.InvariantCulture, $"[0:a]atrim=start={Seconds(part.Start)}:end={Seconds(part.End)},asetpts=PTS-STARTPTS[a{i}];");
+            joined.Append(CultureInfo.InvariantCulture, $"[a{i}]");
+        }
+
+        graph.Append(CultureInfo.InvariantCulture, $"{joined}concat=n={edits.Kept.Count}:v=0:a=1[a]");
+        return
+        [
+            "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-i", input,
+            "-filter_complex", graph.ToString(), "-map", "[a]", "-vn", "-c:a", "aac", "-b:a", "192k",
+            "-brand", "M4A ", "-movflags", "+faststart", "-f", "mp4", "-y", output,
+        ];
     }
 
     /// <summary>

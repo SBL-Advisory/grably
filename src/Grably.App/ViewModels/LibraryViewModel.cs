@@ -20,6 +20,7 @@ public enum LibraryFilter
     Screenshots,
     Recordings,
     Gifs,
+    Sounds,
 }
 
 /// <summary>A choice in the Library's sort menu.</summary>
@@ -84,6 +85,7 @@ public sealed partial class LibraryViewModel : ObservableObject
             LibraryFacet.ForType(LibraryFilter.Screenshots, "Screenshots"),
             LibraryFacet.ForType(LibraryFilter.Recordings, "Recordings"),
             LibraryFacet.ForType(LibraryFilter.Gifs, "GIFs"),
+            LibraryFacet.ForType(LibraryFilter.Sounds, "Sound"),
         ];
         Apps = [_allApps];
         _quiet = true;
@@ -299,6 +301,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         LibraryFilter.Screenshots => LibraryItemKind.Screenshot,
         LibraryFilter.Recordings => LibraryItemKind.Recording,
         LibraryFilter.Gifs => LibraryItemKind.Gif,
+        LibraryFilter.Sounds => LibraryItemKind.Audio,
         _ => null,
     };
 
@@ -671,6 +674,9 @@ public sealed partial class LibraryViewModel : ObservableObject
             _actions.CopyImage(item.Item);
         }
     }
+
+    /// <summary>Saves the sound of the recordings among <paramref name="items"/> as M4A files (the Library's menu).</summary>
+    public Task SaveSoundAsync(IReadOnlyCollection<LibraryItemViewModel> items) => _actions.SaveSoundAsync(items.Select(i => i.Item).ToList());
 
     [RelayCommand]
     private void CopyPath(LibraryItemViewModel? item)

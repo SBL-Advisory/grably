@@ -86,6 +86,8 @@
                         <TextBlock Style="{StaticResource Label}" Text="Format" />
                         <RadioButton x:Name="Mp4Choice" GroupName="Format" Content="MP4 video" IsChecked="True" Checked="Format_Checked" />
                         <RadioButton x:Name="GifChoice" GroupName="Format" Content="GIF animation (no sound)" Checked="Format_Checked" />
+                        <RadioButton x:Name="AudioChoice" GroupName="Format" Content="Sound only (M4A)" Checked="Format_Checked" />
+                        <TextBlock x:Name="NoSoundHint" Style="{StaticResource Hint}" Visibility="Collapsed" Text="This recording has no sound." />
 
                         <StackPanel x:Name="Mp4Options">
                             <TextBlock Style="{StaticResource Label}" Text="Size" />

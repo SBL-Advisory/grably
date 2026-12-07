@@ -27,6 +27,10 @@ public sealed class TrimService(
     private readonly List<TrimWindow> _open = [];
     private EncoderProbe? _probe;
 
+    /// <summary>Recordings whose sound the Library is saving (outside any trim window), and how to stop them.</summary>
+    private readonly List<string> _savingSound = [];
+    private readonly CancellationTokenSource _soundCancel = new();
+
     /// <summary>Whether <paramref name="video"/> is open in a trim window (which keeps the file open for playback).</summary>
     public bool IsOpen(string? video) => video is not null && _open.Any(w => SamePath(w.VideoPath, video));
 
@@ -74,7 +78,7 @@ public sealed class TrimService(
     public async Task<bool> ConfirmExitAsync()
     {
         var exporting = _open.Where(w => w.IsExporting).ToList();
-        if (exporting.Count == 0)
+        if (exporting.Count == 0 && _savingSound.Count == 0)
         {
             return true;
         }
@@ -84,6 +88,7 @@ public sealed class TrimService(
             return false;
         }
 
+        _soundCancel.Cancel(); // stops ffmpeg and removes the unfinished file
         await Task.WhenAll(exporting.Select(w => w.StopExportAsync()));
         return true;
     }
@@ -91,6 +96,7 @@ public sealed class TrimService(
     /// <summary>Windows is signing out: running exports stop without a prompt (sign-out would not wait for one).</summary>
     public void SessionEnding()
     {
+        _soundCancel.Cancel();
         foreach (var window in _open)
         {
             window.SessionEnding();
@@ -128,8 +134,78 @@ public sealed class TrimService(
 
     internal VideoQuality Quality => settings.Current.Recording.Quality;
 
+    /// <summary>A free name beside the video: one being written (its .part file) is taken too, so two exports never share it.</summary>
     internal string ExportPathFor(string video, ExportFormat format) =>
-        CaptureNaming.ExportPath(video, format == ExportFormat.Gif ? "gif" : "mp4");
+        CaptureNaming.ExportPath(
+            video, format switch { ExportFormat.Gif => "gif", ExportFormat.Audio => "m4a", _ => "mp4" },
+            path => File.Exists(path) || File.Exists(path + ".part"));
+
+    /// <summary>
+    /// Saves the whole sound of <paramref name="video"/> as an M4A beside it, which joins the library. Returns the new
+    /// file, or null after telling the user why not (no sound, no ffmpeg, the export failed).
+    /// </summary>
+    public async Task<string?> ExportSoundAsync(string video)
+    {
+        if (_savingSound.Any(v => SamePath(v, video)))
+        {
+            notifications.Show($"The sound of {Path.GetFileName(video)} is already being saved.");
+            return null;
+        }
+
+        string ffmpeg;
+        try
+        {
+            ffmpeg = FfmpegLocator.Find();
+        }
+        catch (FileNotFoundException ex)
+        {
+            logger.LogError(ex, "Saving sound needs ffmpeg");
+            notifications.Show("Saving the sound needs ffmpeg, which is missing from this installation of Grably.");
+            return null;
+        }
+
+        _savingSound.Add(video);
+        string? output = null;
+        string? error;
+        var cancelled = false;
+        try
+        {
+            notifications.Show($"Saving the sound of {Path.GetFileName(video)}...");
+            output = ExportPathFor(video, ExportFormat.Audio);
+            var info = await VideoTools.ProbeAsync(ffmpeg, video, _soundCancel.Token);
+            error = info.HasAudio
+                ? await Exporter(ffmpeg).ExportAsync(video, EditList.Whole(info.Duration), new ExportSettings(ExportFormat.Audio), Quality, output, cancellationToken: _soundCancel.Token)
+                : "This recording has no sound.";
+        }
+        catch (OperationCanceledException)
+        {
+            (error, cancelled) = (null, true); // Grably is quitting; the unfinished file is gone
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            logger.LogWarning(ex, "Saving the sound of a recording failed");
+            error = $"The sound could not be saved: {ex.Message}";
+        }
+        finally
+        {
+            _savingSound.Remove(video);
+        }
+
+        if (cancelled)
+        {
+            return null;
+        }
+
+        if (error is not null)
+        {
+            notifications.Show($"{Path.GetFileName(video)}: {error}");
+            return null;
+        }
+
+        await AddToLibraryAsync(ffmpeg, video, output!, ExportFormat.Audio);
+        notifications.Show($"Sound saved as {Path.GetFileName(output)}");
+        return output;
+    }
 
     internal void Notify(string message) => notifications.Show(message);
 
@@ -145,17 +221,49 @@ public sealed class TrimService(
         try
         {
             var info = await VideoTools.ProbeAsync(ffmpeg, file);
-            var bytes = await VideoTools.FrameAsync(ffmpeg, file, 0, info.FrameRate, LibraryService.ThumbnailWidth * 2);
-            var frame = bytes is null ? null : await Task.Run(() => BitmapConversion.Decode(bytes));
+            var frame = format == ExportFormat.Audio ? await WaveformAsync(ffmpeg, file) : await FirstFrameAsync(ffmpeg, file, info);
             library.AddRecording(
                 file, info.Duration, info.Width, info.Height, frame, library.SourceOf(video), DateTime.Now,
-                format == ExportFormat.Gif ? LibraryItemKind.Gif : LibraryItemKind.Recording);
+                format switch { ExportFormat.Gif => LibraryItemKind.Gif, ExportFormat.Audio => LibraryItemKind.Audio, _ => LibraryItemKind.Recording });
             logger.LogInformation("Export added to the library ({Format}, {Duration})", format, info.Duration);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // The export itself is saved and shown in the window; only its library entry is missing.
             logger.LogWarning(ex, "Could not add the export to the library");
+        }
+    }
+
+    private static async Task<BitmapSource?> FirstFrameAsync(string ffmpeg, string file, MediaInfo info)
+    {
+        var bytes = await VideoTools.FrameAsync(ffmpeg, file, 0, info.FrameRate, LibraryService.ThumbnailWidth * 2);
+        return bytes is null ? null : await Task.Run(() => BitmapConversion.Decode(bytes));
+    }
+
+    /// <summary>A sound's thumbnail: the picture of its wave, as on the trim editor's timeline.</summary>
+    private async Task<BitmapSource?> WaveformAsync(string ffmpeg, string file)
+    {
+        var picture = Path.Combine(Path.GetTempPath(), $"grably-wave-{Guid.NewGuid():N}.png");
+        try
+        {
+            if (!await VideoTools.WaveformAsync(ffmpeg, file, LibraryService.ThumbnailWidth * 2, LibraryService.ThumbnailHeight * 2, picture))
+            {
+                return null;
+            }
+
+            var bytes = await File.ReadAllBytesAsync(picture);
+            return await Task.Run(() => BitmapConversion.Decode(bytes));
+        }
+        finally
+        {
+            try
+            {
+                File.Delete(picture);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogDebug(ex, "Could not delete a waveform picture");
+            }
         }
     }
 

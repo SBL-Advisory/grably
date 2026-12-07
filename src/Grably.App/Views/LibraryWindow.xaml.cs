@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using Grably.App.Shell;
 using Grably.App.ViewModels;
+using Grably.Core.Library;
 using Wpf.Ui.Controls;
 
 namespace Grably.App.Views;
@@ -82,6 +83,26 @@ public partial class LibraryWindow : FluentWindow
     private void Open_Click(object sender, RoutedEventArgs e) => _viewModel.OpenCommand.Execute(Current);
 
     private void CopyImage_Click(object sender, RoutedEventArgs e) => _viewModel.CopyImageCommand.Execute(Current);
+
+    /// <summary>The menu offers only what the selection can do: sound for recordings, an image for anything but sound.</summary>
+    private void ItemMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        SaveSoundItem.Visibility = Selected.Any(i => i.Item.Kind == LibraryItemKind.Recording) ? Visibility.Visible : Visibility.Collapsed;
+        CopyImageItem.Visibility = Current?.IsSound == true ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private async void SaveSound_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await _viewModel.SaveSoundAsync(Selected);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // An async void handler must never let an exception reach the dispatcher.
+            System.Windows.MessageBox.Show(this, $"The sound could not be saved: {ex.Message}", "Grably", System.Windows.MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
 
     private void CopyPath_Click(object sender, RoutedEventArgs e) => _viewModel.CopyPathCommand.Execute(Current);
 

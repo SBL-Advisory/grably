@@ -18,13 +18,20 @@ public sealed partial class LibraryItemViewModel(LibraryItem item) : ObservableO
 
     public string Title => Item.Title;
 
-    /// <summary>For the badge on video tiles: "GIF", or the length of a recording ("2:14"); null for screenshots.</summary>
+    /// <summary>
+    /// For the badge on video and sound tiles: "GIF", or the length of a recording or a sound ("2:14"); null for
+    /// screenshots.
+    /// </summary>
     public string? VideoBadge => Item.Kind switch
     {
         LibraryItemKind.Gif => "GIF",
         LibraryItemKind.Recording => Item.DurationMs is { } ms ? Length(TimeSpan.FromMilliseconds(ms)) : "Video",
+        LibraryItemKind.Audio => Item.DurationMs is { } ms ? Length(TimeSpan.FromMilliseconds(ms)) : "Sound",
         _ => null,
     };
+
+    /// <summary>The badge's icon name: a note for sound, a play button for video.</summary>
+    public bool IsSound => Item.Kind == LibraryItemKind.Audio;
 
     private static string Length(TimeSpan duration) =>
         duration.TotalHours >= 1 ? duration.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture) : duration.ToString(@"m\:ss", CultureInfo.InvariantCulture);
@@ -65,6 +72,7 @@ public sealed partial class LibraryItemViewModel(LibraryItem item) : ObservableO
     {
         LibraryItemKind.Recording => "Recording",
         LibraryItemKind.Gif => "GIF",
+        LibraryItemKind.Audio => "Sound",
         _ => "Screenshot",
     };
 
@@ -123,7 +131,8 @@ public sealed partial class LibraryItemViewModel(LibraryItem item) : ObservableO
             if (!_thumbnailLoaded)
             {
                 _thumbnailLoaded = true;
-                _thumbnail = Load(Item.ThumbnailPath) ?? LoadSmall(Item.FilePath);
+                // A sound file is no picture: without its waveform it shows nothing.
+                _thumbnail = Load(Item.ThumbnailPath) ?? (IsSound ? null : LoadSmall(Item.FilePath));
             }
 
             return _thumbnail;

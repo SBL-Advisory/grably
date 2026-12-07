@@ -192,6 +192,9 @@ public enum ExportFormat
 {
     Mp4,
     Gif,
+
+    /// <summary>The sound only, as M4A (AAC): the picture is left out.</summary>
+    Audio,
 }
 
 /// <param name="MaxHeight">Scale down taller videos to this height; null keeps the size.</param>

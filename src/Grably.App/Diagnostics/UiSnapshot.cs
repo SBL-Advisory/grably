@@ -369,6 +369,12 @@ internal static class UiSnapshot
                     var frame = SyntheticDesktop(new PixelRect(0, 0, 1280, 720), new PixelRect(200, 120, 880, 480)).ToBitmapSource();
                     library.AddRecording(file, TimeSpan.FromSeconds(seconds), 1280, 720, frame, new CaptureSource(title, "chrome", "Google Chrome"), DateTime.Now.AddHours(-hoursAgo), kind);
                 }
+
+                var sound = Path.Combine(paths.DefaultVideosFolder, "Product demo_edited.m4a");
+                File.WriteAllBytes(sound, []);
+                library.AddRecording(
+                    sound, TimeSpan.FromSeconds(134), 0, 0, SampleWaveform(), new CaptureSource("Product demo", "chrome", "Google Chrome"),
+                    DateTime.Now.AddHours(-1.2), LibraryItemKind.Audio);
             }
         }
 
@@ -386,6 +392,28 @@ internal static class UiSnapshot
         var viewModel = ActivatorUtilities.CreateInstance<LibraryViewModel>(services, library, apps);
         viewModel.ShowForSnapshot(view, size, app);
         return ActivatorUtilities.CreateInstance<LibraryWindow>(services, viewModel);
+    }
+
+    /// <summary>A stand-in for a sound's thumbnail: a wave in Grably orange on black, as ffmpeg's showwavespic draws it.</summary>
+    private static BitmapSource SampleWaveform()
+    {
+        const int width = 720, height = 480;
+        var visual = new DrawingVisual();
+        using (var context = visual.RenderOpen())
+        {
+            context.DrawRectangle(Brushes.Black, null, new Rect(0, 0, width, height));
+            var pen = new Pen(new SolidColorBrush(Color.FromRgb(0xF2, 0x8C, 0x28)), 1);
+            for (var x = 0; x < width; x++)
+            {
+                var amplitude = (0.35 + (0.3 * Math.Sin(x / 37.0)) + (0.2 * Math.Sin(x / 5.3))) * height / 2 * Math.Sqrt(Math.Abs(Math.Sin(x / 90.0)));
+                context.DrawLine(pen, new Point(x + 0.5, (height / 2) - amplitude), new Point(x + 0.5, (height / 2) + amplitude));
+            }
+        }
+
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
     }
 
     /// <summary>A stand-in app icon: the app's first letter on a rounded square of its colour.</summary>
