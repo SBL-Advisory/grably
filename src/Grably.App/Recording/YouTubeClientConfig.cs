@@ -17,7 +17,8 @@ internal static class YouTubeClientConfig
     static YouTubeClientConfig()
     {
         var metadata = typeof(YouTubeClientConfig).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().ToDictionary(a => a.Key, a => a.Value);
-        if (metadata.GetValueOrDefault("GrablyYouTubeClientId") is { Length: > 0 } id
+        // build/youtube-oauth.props.example copied without filling it in counts as no client.
+        if (metadata.GetValueOrDefault("GrablyYouTubeClientId") is { Length: > 0 } id && !id.StartsWith("PASTE-", StringComparison.Ordinal)
             && metadata.GetValueOrDefault("GrablyYouTubeClientSecret") is { Length: > 0 } secret)
         {
             Client = new GoogleClient(id, secret);
