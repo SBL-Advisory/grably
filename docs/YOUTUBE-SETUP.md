@@ -14,9 +14,11 @@ This is done once, by whoever publishes Grably.
 
 In **APIs & Services > OAuth consent screen** (shown as "Google Auth Platform" in newer consoles):
 
-1. **Branding:** app name "Grably", a support email, the logo (`assets/brand/grably-app-icon-512.png`), and these links:
-   - Home page: the GitHub repository (`https://github.com/SBL-Advisory/grably`)
-   - Privacy policy: a page saying what Grably does with Google data (see "What Grably does with the access" below)
+1. **Branding:** app name "Grably", a support email, the logo (`assets/brand/grably-app-icon-512.png`), and these links (they are on SBL's website, from the `sbl-advisory` repository's `src/content/en/legal.ts`):
+   - Home page: `https://sbladvisory.com/work/grably`
+   - Privacy policy: `https://sbladvisory.com/work/grably/privacy`
+   - Terms of service: `https://sbladvisory.com/work/grably/terms`
+   - Authorized domain: `sbladvisory.com`, which must be verified in [Google Search Console](https://search.google.com/search-console) by an owner of the Cloud project
 2. **Audience:** External.
 3. **Data access:** add the scope `https://www.googleapis.com/auth/youtube` ("Manage your YouTube account"). Grably asks for nothing else.
 4. **Test users:** while the app is in Testing, add the Google accounts that may sign in (at most 100). Others see "Access blocked".
@@ -42,13 +44,13 @@ grably-dev youtube-test --real
 
 ## 5. Before a wide release
 
-- **Verification.** While the app is in Testing, only the test users can sign in, and Google shows an "unverified app" warning. The `youtube` scope is a *sensitive* scope, so publishing the app to everyone needs Google's verification: the consent screen's links on a domain you own (verified in Google Search Console), a privacy policy, a short video of the sign-in and of what Grably does with the access, and a few days to weeks of review.
+- **Verification.** While the app is in Testing, only the test users can sign in, and Google shows an "unverified app" warning. The `youtube` scope is a *sensitive* scope, so publishing the app to everyone needs Google's verification: the consent screen's links on the verified domain (section 2), the privacy policy, a short video of the sign-in and of what Grably does with the access, and a few days to weeks of review.
 - **Quota.** A project gets 10,000 API units a day, shared by everyone who uses Grably's client. Going live costs about 115 units, each minute live 1, and ending about 51, so an hour-long stream is about 230 and about 40 fit in a day. Ask for more in **APIs & Services > YouTube Data API v3 > Quotas** (Google's YouTube API audit form) before many people use it.
 - **Refresh tokens in Testing expire after 7 days.** Testers then see "The YouTube sign-in has expired" and sign in again. Once the app is published, they last until the user removes Grably's access or it goes unused for six months.
 
 ## What Grably does with the access
 
-For the privacy policy and the verification form:
+For the verification form. The privacy policy on sbladvisory.com says the same, so when Grably starts using the access in a new way, update that page before the release:
 
 - Grably reads the channel's id and name, to show which channel it goes live on.
 - It creates one reusable live stream named "Grably" and, each time the user goes live, one broadcast with the title and privacy the user chose, bound to that stream. It reads the broadcast's status while live, and completes it (or deletes it, if it never went live) when the user ends the stream.

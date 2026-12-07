@@ -54,6 +54,10 @@ Recording and exporting need ffmpeg in `src/Grably.App/ffmpeg` (git ignores it).
 - `powershell -File build/pack.ps1` makes the installer and update packages in `artifacts/releases` with [Velopack](https://velopack.io).
 - Pushing a tag `v<version>` that matches `<Version>` in `Directory.Build.props` runs `.github/workflows/release.yml`. It builds ffmpeg, tests, packs, and publishes a GitHub release with the FFmpeg source attached.
 
+## Privacy and terms
+
+What you capture stays on your PC, and Grably collects no analytics. What it does with a YouTube sign-in is in the [privacy policy](https://sbladvisory.com/work/grably/privacy); see also the [terms of use](https://sbladvisory.com/work/grably/terms).
+
 ## License
 
 [MIT](LICENSE). Grably ships FFmpeg (LGPL) and other open-source components; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
