@@ -30,9 +30,14 @@ try {
     Check ($null -ne $file) "full-screen capture saved $(if ($file) { Get-ImageSize $file.FullName })"
 
     $before = Get-PngCount $shots
+    $foregroundApp = Get-ForegroundProcessName # the window the capture takes, before the keys go
     & $DevCli send-keys 'Ctrl+Alt+Shift+F19' | Out-Null
     $file = Wait-NewPng $shots $before
     Check ($null -ne $file) "window capture saved $(if ($file) { Get-ImageSize $file.FullName })"
+    if ($file -and $foregroundApp) {
+        $listed = & $DevCli library --expect-file $file.FullName --expect-app $foregroundApp | Select-Object -Last 1
+        Check ($listed -like 'PASS*') "the window capture is in the library as coming from $foregroundApp"
+    }
 
     $before = Get-PngCount $shots
     & $DevCli send-keys 'Ctrl+Alt+Shift+F18' | Out-Null

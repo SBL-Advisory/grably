@@ -27,6 +27,9 @@ public sealed class AppSettings
 
     public EditorSettings Editor { get; set; } = new();
 
+    /// <summary>How the Library window shows items; changed in the Library itself, not in the settings window.</summary>
+    public LibrarySettings Library { get; set; } = new();
+
     public static Dictionary<HotkeyAction, HotkeyGesture> DefaultHotkeys() => new()
     {
         [HotkeyAction.CaptureRegion] = HotkeyGesture.Parse("PrintScreen"),
@@ -42,8 +45,8 @@ public sealed class AppSettings
     /// <summary>
     /// A copy of these settings with what the settings window changed (from <paramref name="original"/>, what it
     /// showed, to <paramref name="edited"/>) applied. Values it left alone keep their current value, so saving the
-    /// window never undoes changes made elsewhere while it was open: editor tool styles, or the sound and frame-rate
-    /// choices of the pre-record bar.
+    /// window never undoes changes made elsewhere while it was open: editor tool styles, the Library's view, or the
+    /// sound and frame-rate choices of the pre-record bar.
     /// </summary>
     public AppSettings WithChangesFrom(AppSettings original, AppSettings edited)
     {
@@ -109,6 +112,7 @@ public sealed class AppSettings
 
         Editor ??= new EditorSettings();
         Editor.ToolStyles ??= [];
+        Library ??= new LibrarySettings();
         Hotkeys ??= [];
         foreach (var (action, gesture) in DefaultHotkeys())
         {
@@ -140,6 +144,34 @@ public sealed class EditorSettings
 {
     /// <summary>The last style used with each editor tool, so the next annotation looks like the previous one.</summary>
     public Dictionary<EditorTool, AnnotationStyle> ToolStyles { get; set; } = [];
+}
+
+public sealed class LibrarySettings
+{
+    public LibraryView View { get; set; } = LibraryView.Grid;
+
+    /// <summary>The size of the tiles in the grid view.</summary>
+    public LibraryTileSize TileSize { get; set; } = LibraryTileSize.Medium;
+
+    public Library.LibrarySort Sort { get; set; } = Library.LibrarySort.Date;
+
+    public bool SortDescending { get; set; } = true;
+}
+
+public enum LibraryView
+{
+    /// <summary>Thumbnails in a grid.</summary>
+    Grid,
+
+    /// <summary>One row per item, with columns.</summary>
+    List,
+}
+
+public enum LibraryTileSize
+{
+    Small,
+    Medium,
+    Large,
 }
 
 public enum AppTheme

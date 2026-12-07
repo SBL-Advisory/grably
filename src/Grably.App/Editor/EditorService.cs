@@ -138,7 +138,8 @@ public sealed class EditorService(
     public EditorWindow? OpenClipboardImage() => Clipboard.GetImage() is { } bitmap ? OpenImage(bitmap) : null;
 
     /// <summary>Any picture (a frame from the trim editor, the clipboard) as a new, unsaved document.</summary>
-    public EditorWindow OpenImage(BitmapSource bitmap)
+    /// <param name="capturedFrom">The app the picture shows (a frame of a recording of it), kept on its library item.</param>
+    public EditorWindow OpenImage(BitmapSource bitmap, CaptureSource? capturedFrom = null)
     {
         var image = bitmap.ToPixelBuffer();
         return Show(new EditorDocumentSource
@@ -148,6 +149,7 @@ public sealed class EditorService(
             Document = AnnotationDocument.ForImage(image.Width, image.Height),
             ImagePath = null,
             ProjectPath = NewProjectPath(),
+            CapturedFrom = capturedFrom,
         });
     }
 
@@ -186,7 +188,7 @@ public sealed class EditorService(
             {
                 source.ImagePath = path;
                 ProjectFile.Save(source.ProjectPath, source.OriginalPng, document, new ProjectInfo(path, DateTime.UtcNow));
-                library.RecordSave(path, source.ProjectPath, flattened);
+                library.RecordSave(path, source.ProjectPath, flattened, source.CapturedFrom);
             }
 
             logger.LogInformation("Saved a copy to {Path}", path);

@@ -5,6 +5,9 @@ public enum LibraryItemKind
     Screenshot,
     Recording,
     Gif,
+
+    /// <summary>A recording's sound only (M4A). An older Grably lists these as screenshots.</summary>
+    Audio,
 }
 
 /// <summary>
@@ -31,6 +34,9 @@ public sealed record LibraryItem
     /// <summary>Process name of the app the capture came from.</summary>
     public string? SourceApp { get; init; }
 
+    /// <summary>The app's name as people know it ("Google Chrome" for chrome); null for older captures.</summary>
+    public string? SourceAppName { get; init; }
+
     /// <summary>Title of the window the capture came from.</summary>
     public string? SourceTitle { get; init; }
 
@@ -48,5 +54,47 @@ public sealed record LibraryItem
     public string? OcrText { get; init; }
 }
 
-/// <summary>What the library shows: newest first, optionally filtered by kind and search text.</summary>
-public sealed record LibraryQuery(string? Text = null, LibraryItemKind? Kind = null, int Limit = 1000, int Offset = 0);
+/// <summary>What the library lists by.</summary>
+public enum LibrarySort
+{
+    /// <summary>When the item was captured.</summary>
+    Date,
+    Name,
+
+    /// <summary>File size.</summary>
+    Size,
+
+    /// <summary>Screenshot, recording or GIF.</summary>
+    Type,
+
+    /// <summary>The app the capture came from, by its name; items without one come last.</summary>
+    App,
+
+    /// <summary>A recording's length; items without one come last.</summary>
+    Length,
+}
+
+/// <summary>
+/// What the library shows: optionally filtered by kind, search text and source app, newest first unless
+/// <see cref="Sort"/> says otherwise.
+/// </summary>
+public sealed record LibraryQuery(string? Text = null, LibraryItemKind? Kind = null, int Limit = 1000, int Offset = 0)
+{
+    /// <summary>Only items from this app (compared without case).</summary>
+    public string? SourceApp { get; init; }
+
+    /// <summary>Only items with no source app (a whole screen, or a file found on disk). Ignored when <see cref="SourceApp"/> is set.</summary>
+    public bool NoSourceApp { get; init; }
+
+    public LibrarySort Sort { get; init; } = LibrarySort.Date;
+
+    public bool Descending { get; init; } = true;
+}
+
+/// <summary>How many items came from one app; <see cref="App"/> is null for the items with no app.</summary>
+/// <param name="DisplayName">The app's name on its newest item that has one ("Google Chrome"), or null.</param>
+public sealed record LibraryAppCount(string? App, int Count, string? DisplayName = null)
+{
+    /// <summary>What to call the app: its name when known, else its process name.</summary>
+    public string? Label => DisplayName ?? App;
+}

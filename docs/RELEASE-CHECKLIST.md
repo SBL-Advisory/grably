@@ -43,6 +43,29 @@ These scripts click and type, so nobody may use the PC while they run. See [test
   - switch the theme with the Library and an editor open (#10)
   - the "Built By" SBL logo switches with the theme (also when following Windows), Tab reaches it with a visible focus ring, and Enter or a click opens sbladvisory.com in the browser (#28)
   - Narrator reads the credit as "Built By Strategies Beyond Limits" (#28)
+- [ ] **Library layout** (#47), with a few hundred real captures:
+  - the sidebar's type and app entries filter the items, their counts add up, and a new capture updates them while the Library is open
+  - each sort and direction, and clicking the list view's column headers
+  - scrolling quickly through the grid at each tile size and through the list stays smooth
+  - the list's column headers stay over their columns when the scrollbar appears and when the window is resized
+  - selecting several items, the context menu, Delete, F2, Enter and dragging files out work in both views
+  - close and reopen the Library (and Grably): the view, tile size and sort come back, and the Library shows all types and apps
+  - keyboard: Tab reaches the sidebar, the toolbar and the items, and Narrator names the view and size buttons
+- [ ] **App names and icons** (#49):
+  - capture a window and record a window of a few Win32 apps (a browser, Office, VS Code) and Store apps (Calculator, Photos, Settings): each shows under its name with its own icon, in the sidebar and in the list's App column, at 100 % and 150 % scaling
+  - an app's icon appears in the open Library right after its first capture
+  - an older library (from before #49) still lists its items under the process name until a new capture of that app names it, then all of that app's items take the name
+  - trim a recording of an app and export it as MP4 and GIF, and save a frame from the trim editor: each keeps the app
+  - kill Grably while recording a window, start it again and save the recording: it keeps the app
+- [ ] **Sound only (M4A)** (#51):
+  - export "Sound only (M4A)" from the trim editor with a few cuts: play it in Media Player and on a phone (iPhone and Android): the sound is there, the cuts fall in the right places, the length is the kept length
+  - right-click two recordings in the Library, "Save sound only": both M4As appear under "Sound" with a waveform and their length, and open in the default player
+  - a recording without sound: "Sound only" is disabled in the trim editor with its hint, and "Save sound only" says it has no sound
+  - "Copy image" is not offered on a sound, and Ctrl+C on one explains why
+- [ ] **Recording an area or a window** (#53), also for going live:
+  - drag an area over part of a window, record, then move and resize that window: the video is only the dragged area (the end-to-end check covers its size), and the item shows that window's app
+  - with "adjust before capture", click a window, then nudge or resize the selection before Enter: the area is recorded, not the window
+  - click a window without changing it, record, then move it: the video follows the window
 - [ ] **Scrolling capture** of a browser page, a chat and a code editor, also at 125 % scaling. This is a known limit: pages that scroll by fractional pixels may stitch with mismatches (#12).
 - [ ] **Recovery:** kill Grably mid-recording, start it again, and try the Save / Delete / Later prompt (#16). Saving a killed recording is automated: `grably-dev recovery-test`.
 - [ ] **Effects:**

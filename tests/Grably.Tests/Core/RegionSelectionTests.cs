@@ -44,6 +44,7 @@ public class RegionSelectionTests
         Assert.Equal(SelectionPhase.Done, s.Phase);
         Assert.Equal(Dialog.Bounds, s.Result);
         Assert.Equal(Dialog, s.SourceWindow);
+        Assert.Equal(Dialog, s.ClickedWindow); // a recording follows it
     }
 
     [Fact]
@@ -67,6 +68,7 @@ public class RegionSelectionTests
 
         Assert.Equal(Left.Bounds, s.Result);
         Assert.Null(s.SourceWindow);
+        Assert.Null(s.ClickedWindow);
     }
 
     [Fact]
@@ -220,6 +222,7 @@ public class RegionSelectionTests
         s.Confirm();
 
         Assert.Equal(Editor, s.SourceWindow);
+        Assert.Null(s.ClickedWindow);
     }
 
     [Fact]
@@ -267,5 +270,79 @@ public class RegionSelectionTests
         s.Release(new PixelPoint(680, 560));
 
         Assert.Equal(Dialog, s.SourceWindow);
+        Assert.Null(s.ClickedWindow); // its app, but the area is recorded, not the whole window (#53)
+    }
+
+    [Fact]
+    public void A_clicked_window_confirmed_unchanged_is_still_clicked_in_adjust_mode()
+    {
+        var s = Create(adjust: true);
+        s.MovePointer(new PixelPoint(600, 500));
+        s.Press(new PixelPoint(600, 500));
+        s.Release(new PixelPoint(600, 500));
+
+        s.Confirm();
+
+        Assert.Equal(Dialog.Bounds, s.Result);
+        Assert.Equal(Dialog, s.ClickedWindow);
+    }
+
+    [Fact]
+    public void A_double_click_inside_a_clicked_window_confirms_it_as_the_window()
+    {
+        // The overlay's double-click to confirm starts with a plain press and release inside the selection.
+        var s = Create(adjust: true);
+        s.MovePointer(new PixelPoint(600, 500));
+        s.Press(new PixelPoint(600, 500));
+        s.Release(new PixelPoint(600, 500));
+        s.Press(new PixelPoint(600, 500));
+        s.Release(new PixelPoint(600, 500));
+
+        s.Confirm();
+
+        Assert.Equal(Dialog.Bounds, s.Result);
+        Assert.Equal(Dialog, s.ClickedWindow);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_clicked_window_resized_or_nudged_before_confirming_becomes_an_area(bool nudge)
+    {
+        var s = Create(adjust: true);
+        s.MovePointer(new PixelPoint(600, 500));
+        s.Press(new PixelPoint(600, 500));
+        s.Release(new PixelPoint(600, 500));
+        if (nudge)
+        {
+            s.Nudge(10, 0, resize: false);
+        }
+        else
+        {
+            var corner = new PixelPoint(Dialog.Bounds.Right - 1, Dialog.Bounds.Bottom - 1);
+            s.Press(corner);
+            s.MovePointer(new PixelPoint(corner.X - 40, corner.Y - 40));
+            s.Release(new PixelPoint(corner.X - 40, corner.Y - 40));
+        }
+
+        s.Confirm();
+
+        Assert.NotEqual(Dialog.Bounds, s.Result);
+        Assert.Equal(Dialog, s.SourceWindow); // still that app's
+        Assert.Null(s.ClickedWindow);
+    }
+
+    [Fact]
+    public void A_cancelled_selection_has_no_clicked_window()
+    {
+        var s = Create(adjust: true);
+        s.MovePointer(new PixelPoint(600, 500));
+        s.Press(new PixelPoint(600, 500));
+        s.Release(new PixelPoint(600, 500));
+
+        s.Cancel();
+
+        Assert.Null(s.Result);
+        Assert.Null(s.ClickedWindow);
     }
 }

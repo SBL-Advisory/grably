@@ -1,5 +1,6 @@
 using System.IO;
 using Grably.Core.Annotations;
+using Grably.Core.Capture;
 using Grably.Core.Imaging;
 
 namespace Grably.App.Editor;
@@ -27,6 +28,9 @@ public sealed class EditorDocumentSource
 
     /// <summary>The .grably project kept in sync on save; created on the first save.</summary>
     public required string ProjectPath { get; init; }
+
+    /// <summary>For a new document: the app the picture came from (a frame of a recording), given to its library item.</summary>
+    public CaptureSource? CapturedFrom { get; init; }
 
     public string DisplayName => Path.GetFileName(ImagePath ?? OpenedFrom) is { Length: > 0 } name ? name : "Untitled";
 

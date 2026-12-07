@@ -18,13 +18,20 @@ public sealed partial class LibraryItemViewModel(LibraryItem item) : ObservableO
 
     public string Title => Item.Title;
 
-    /// <summary>For the badge on video tiles: "GIF", or the length of a recording ("2:14"); null for screenshots.</summary>
+    /// <summary>
+    /// For the badge on video and sound tiles: "GIF", or the length of a recording or a sound ("2:14"); null for
+    /// screenshots.
+    /// </summary>
     public string? VideoBadge => Item.Kind switch
     {
         LibraryItemKind.Gif => "GIF",
         LibraryItemKind.Recording => Item.DurationMs is { } ms ? Length(TimeSpan.FromMilliseconds(ms)) : "Video",
+        LibraryItemKind.Audio => Item.DurationMs is { } ms ? Length(TimeSpan.FromMilliseconds(ms)) : "Sound",
         _ => null,
     };
+
+    /// <summary>The badge's icon name: a note for sound, a play button for video.</summary>
+    public bool IsSound => Item.Kind == LibraryItemKind.Audio;
 
     private static string Length(TimeSpan duration) =>
         duration.TotalHours >= 1 ? duration.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture) : duration.ToString(@"m\:ss", CultureInfo.InvariantCulture);
@@ -45,33 +52,75 @@ public sealed partial class LibraryItemViewModel(LibraryItem item) : ObservableO
     }
 
     /// <summary>"Today 15:30 · 1920 x 1080 · Code".</summary>
-    public string Details
+    public string Details => string.Join(" · ", new[] { When, Dimensions, LengthText, AppName }.Where(p => !string.IsNullOrEmpty(p)));
+
+    // ----------------------------------------------------------------------------------- the list view's columns
+
+    /// <summary>"Today 15:30", "Yesterday 09:12" or "21 Nov 2026".</summary>
+    public string When
     {
         get
         {
             var local = Item.CreatedUtc.ToLocalTime();
-            var when = local.Date == DateTime.Today ? $"Today {local:t}"
+            return local.Date == DateTime.Today ? $"Today {local:t}"
                 : local.Date == DateTime.Today.AddDays(-1) ? $"Yesterday {local:t}"
                 : local.ToString("d MMM yyyy", CultureInfo.CurrentCulture);
-            var parts = new List<string> { when };
-            if (Item.Width > 0)
-            {
-                parts.Add($"{Item.Width} × {Item.Height}");
-            }
-
-            if (Item.DurationMs is { } ms)
-            {
-                var duration = TimeSpan.FromMilliseconds(ms);
-                parts.Add(duration.TotalHours >= 1 ? duration.ToString(@"h\:mm\:ss") : duration.ToString(@"m\:ss"));
-            }
-
-            if (!string.IsNullOrEmpty(Item.SourceApp))
-            {
-                parts.Add(Item.SourceApp);
-            }
-
-            return string.Join(" · ", parts);
         }
+    }
+
+    public string TypeName => Item.Kind switch
+    {
+        LibraryItemKind.Recording => "Recording",
+        LibraryItemKind.Gif => "GIF",
+        LibraryItemKind.Audio => "Sound",
+        _ => "Screenshot",
+    };
+
+    /// <summary>
+    /// The app the capture came from as people know it ("Google Chrome"), or empty. Older items without a name take
+    /// the one their app has in the sidebar (<see cref="SetApp"/>).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Details))]
+    public partial string AppName { get; private set; } = item.SourceAppName ?? item.SourceApp ?? string.Empty;
+
+    /// <summary>The app's icon, when one was saved.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAppIcon))]
+    public partial ImageSource? AppIcon { get; private set; }
+
+    public bool HasAppIcon => AppIcon is not null;
+
+    /// <summary>Names the item's app as the sidebar does, and gives it the app's icon.</summary>
+    public void SetApp(string? name, ImageSource? icon)
+    {
+        AppName = name ?? Item.SourceAppName ?? Item.SourceApp ?? string.Empty;
+        AppIcon = icon;
+    }
+
+    /// <summary>"1920 × 1080", or empty when the size is not known.</summary>
+    public string Dimensions => Item.Width > 0 ? $"{Item.Width} × {Item.Height}" : string.Empty;
+
+    /// <summary>A recording's or GIF's length ("2:14"), or empty.</summary>
+    public string LengthText => Item.DurationMs is { } ms ? Length(TimeSpan.FromMilliseconds(ms)) : string.Empty;
+
+    /// <summary>"245 KB", "12.4 MB"; empty when the size is not known.</summary>
+    public string FileSize => Item.Bytes > 0 ? FormatBytes(Item.Bytes) : string.Empty;
+
+    internal static string FormatBytes(long bytes)
+    {
+        string[] units = ["bytes", "KB", "MB", "GB", "TB"];
+        double size = bytes;
+        var unit = 0;
+        while (size >= 1024 && unit < units.Length - 1)
+        {
+            size /= 1024;
+            unit++;
+        }
+
+        return unit == 0 ? $"{bytes} bytes"
+            : size >= 100 || unit == 1 ? $"{size.ToString("0", CultureInfo.CurrentCulture)} {units[unit]}"
+            : $"{size.ToString("0.#", CultureInfo.CurrentCulture)} {units[unit]}";
     }
 
     /// <summary>Loaded on first use, so only the tiles on screen read their thumbnail (the grid is virtualized).</summary>
@@ -82,7 +131,8 @@ public sealed partial class LibraryItemViewModel(LibraryItem item) : ObservableO
             if (!_thumbnailLoaded)
             {
                 _thumbnailLoaded = true;
-                _thumbnail = Load(Item.ThumbnailPath) ?? LoadSmall(Item.FilePath);
+                // A sound file is no picture: without its waveform it shows nothing.
+                _thumbnail = Load(Item.ThumbnailPath) ?? (IsSound ? null : LoadSmall(Item.FilePath));
             }
 
             return _thumbnail;

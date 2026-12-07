@@ -121,6 +121,12 @@ public partial class TrimWindow
             return;
         }
 
+        if (!info.HasVideo)
+        {
+            PreviewMessage.Text = "This file has no picture to trim.";
+            return;
+        }
+
         _info = info;
         // Saved edits come on top of the whole recording, so undo can still bring back everything that was cut.
         _history = new EditHistory(EditList.Whole(info.Duration));
@@ -190,6 +196,9 @@ public partial class TrimWindow
 
     private void FillExportChoices(MediaInfo info)
     {
+        AudioChoice.IsEnabled = info.HasAudio;
+        NoSoundHint.Visibility = info.HasAudio ? Visibility.Collapsed : Visibility.Visible;
+
         Mp4Size.Items.Add(new ComboBoxItem { Content = $"Original ({info.Width}x{info.Height})", Tag = null });
         foreach (var height in new[] { 1080, 720 }.Where(h => h < info.Height))
         {
@@ -565,7 +574,7 @@ public partial class TrimWindow
                 return;
             }
 
-            _service.EditFrame(await Task.Run(() => BitmapConversion.Decode(bytes)));
+            _service.EditFrame(await Task.Run(() => BitmapConversion.Decode(bytes)), VideoPath);
         }
         catch (OperationCanceledException)
         {
@@ -591,9 +600,9 @@ public partial class TrimWindow
             return; // still loading the XAML
         }
 
-        var gif = GifChoice.IsChecked == true;
-        Mp4Options.Visibility = gif ? Visibility.Collapsed : Visibility.Visible;
-        GifOptions.Visibility = gif ? Visibility.Visible : Visibility.Collapsed;
+        // Sound only has no options: the sound is as in the MP4s.
+        Mp4Options.Visibility = Mp4Choice.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        GifOptions.Visibility = GifChoice.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void Export_Click(object sender, RoutedEventArgs e)
@@ -614,6 +623,7 @@ public partial class TrimWindow
                 ExportFormat.Gif,
                 GifFrameRate: GifRate.SelectedItem is ComboBoxItem { Tag: int rate } ? rate : 15,
                 GifWidth: GifWidth.SelectedItem is ComboBoxItem { Tag: int width } ? width : 800)
+            : AudioChoice.IsChecked == true ? new ExportSettings(ExportFormat.Audio)
             : new ExportSettings(ExportFormat.Mp4, MaxHeight: Mp4Size.SelectedItem is ComboBoxItem { Tag: int height } ? height : null);
         string? output = null;
         using var cancel = new CancellationTokenSource();
@@ -665,7 +675,7 @@ public partial class TrimWindow
 
         _exported = output!;
         ShowExportResult($"Saved as {Path.GetFileName(output)}", succeeded: true);
-        await _service.AddToLibraryAsync(_ffmpeg, output!, settings.Format);
+        await _service.AddToLibraryAsync(_ffmpeg, VideoPath, output!, settings.Format);
     }
 
     private void ShowExportResult(string text, bool succeeded)

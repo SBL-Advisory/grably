@@ -42,7 +42,7 @@ public enum RecordingState
 public sealed class RecordingController(
     ScreenshotService screenshots, SettingsStore settings, AppPaths paths, HotkeyController hotkeys, GlobalHotkeyService globalHotkeys,
     TrayIconController tray, LibraryService library, Trim.TrimService trims, UserNotifications notifications, StreamKeyStore streamKeys,
-    YouTubeAccount youTube, ILogger<RecordingController> logger)
+    YouTubeAccount youTube, AppSources apps, ILogger<RecordingController> logger)
 {
     private static readonly Core.Hotkeys.HotkeyGesture Escape = Core.Hotkeys.HotkeyGesture.Parse("Esc");
 
@@ -84,7 +84,7 @@ public sealed class RecordingController(
     private RecordingControlBar? _bar;
     private RegionFrameWindow? _frame;
     private CaptureTarget? _target;
-    private WindowInfo? _source;
+    private CaptureSource? _source;
     private DateTime _started;
 
     public RecordingState State { get; private set; } = RecordingState.Idle;
@@ -177,7 +177,7 @@ public sealed class RecordingController(
         {
             if (answer == Wpf.Ui.Controls.MessageBoxResult.Primary)
             {
-                await SaveAsync(session, folder, session.StartedUtc.ToLocalTime(), duration: null, source: null);
+                await SaveAsync(session, folder, session.StartedUtc.ToLocalTime(), duration: null);
             }
             else if (answer == Wpf.Ui.Controls.MessageBoxResult.Secondary)
             {
@@ -234,8 +234,10 @@ public sealed class RecordingController(
 
             var monitors = MonitorService.GetMonitors();
             var monitor = monitors.FirstOrDefault(m => m.Bounds.Contains(picked.Area.Center)) ?? monitors[0];
-            _source = picked.Source;
-            _target = picked.Source is { } window ? CaptureTarget.ForWindow(window)
+            // The app is the window the area shows (clicked or dragged over); only a clicked window is followed as a
+            // window. A dragged area over a window records exactly that area (#53).
+            _source = picked.Source is null ? null : apps.Describe(picked.Source);
+            _target = picked.Clicked is { } window ? CaptureTarget.ForWindow(window)
                 : monitors.FirstOrDefault(m => m.Bounds == picked.Area) is { } whole ? CaptureTarget.ForMonitor(whole)
                 : CaptureTarget.ForRegion(picked.Area, monitors);
             var area = picked.Area.Intersect(monitor.Bounds);
@@ -362,6 +364,7 @@ public sealed class RecordingController(
                     WebcamShape = options.WebcamShape,
                     Ffmpeg = ffmpeg,
                     SessionsFolder = paths.SessionsFolder,
+                    Source = _source,
                 },
                 _probe,
                 logger);
@@ -570,7 +573,7 @@ public sealed class RecordingController(
                 return;
             }
 
-            if (await SaveAsync(result.Session, result.SessionFolder, _started, result.Duration, _source) is { } file)
+            if (await SaveAsync(result.Session, result.SessionFolder, _started, result.Duration) is { } file)
             {
                 trims.Open(file);
             }
@@ -603,7 +606,8 @@ public sealed class RecordingController(
     /// Muxes the session into the videos folder, adds it to the library and removes the session. Returns the video, or
     /// null when it could not be saved.
     /// </summary>
-    private async Task<string?> SaveAsync(RecordingSession session, string folder, DateTime started, TimeSpan? duration, WindowInfo? source)
+    /// <remarks>The library item takes the app recorded from the session (<see cref="RecordingSession.Source"/>).</remarks>
+    private async Task<string?> SaveAsync(RecordingSession session, string folder, DateTime started, TimeSpan? duration)
     {
         var ffmpeg = FfmpegLocator.Find();
         var videos = settings.Current.General.VideosFolder ?? paths.DefaultVideosFolder;
@@ -620,7 +624,7 @@ public sealed class RecordingController(
         (session with { OutputPath = file }).Save(folder);
         duration ??= await FfmpegLocator.DurationAsync(ffmpeg, file);
         var frame = await FirstFrameAsync(ffmpeg, file);
-        library.AddRecording(file, duration ?? TimeSpan.Zero, session.Width, session.Height, frame, source?.ProcessName, source?.Title, started);
+        library.AddRecording(file, duration ?? TimeSpan.Zero, session.Width, session.Height, frame, session.Source, started);
         DeleteSession(folder);
         logger.LogInformation("Recording saved ({Duration}, {Width}x{Height})", duration, session.Width, session.Height);
         notifications.Show($"Recording saved as {Path.GetFileName(file)}");

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Grably.Core.Capture;
 
 namespace Grably.Core.Recording;
 
@@ -53,6 +54,9 @@ public sealed record RecordingSession
 
     /// <summary>The finished video, once there is one.</summary>
     public string? OutputPath { get; init; }
+
+    /// <summary>The app recorded, so a recovered recording keeps it in the library; null for a screen or an area.</summary>
+    public CaptureSource? Source { get; init; }
 
     public static string NewId(DateTime now) => $"{now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..6]}";
 

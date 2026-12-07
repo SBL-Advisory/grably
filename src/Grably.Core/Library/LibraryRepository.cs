@@ -12,7 +12,7 @@ namespace Grably.Core.Library;
 public sealed class LibraryRepository
 {
     private const string Columns =
-        "id, kind, file_path, project_path, thumb_path, title, source_app, source_title, created_utc, width, height, duration_ms, bytes, ocr_text";
+        "id, kind, file_path, project_path, thumb_path, title, source_app, source_title, created_utc, width, height, duration_ms, bytes, ocr_text, source_app_name";
 
     /// <summary>Index = the version the step upgrades to (step 0 creates version 1).</summary>
     private static readonly string[] Migrations =
@@ -55,7 +55,61 @@ public sealed class LibraryRepository
             VALUES (new.id, new.title, new.source_app, new.source_title, new.ocr_text);
         END;
         """,
+        """
+        CREATE INDEX ix_items_kind ON items(kind);
+        CREATE INDEX ix_items_app ON items(source_app COLLATE NOCASE);
+        """,
+
+        // The app's name as people know it, also searchable: an FTS5 table cannot gain a column, so it is made again.
+        """
+        ALTER TABLE items ADD COLUMN source_app_name TEXT;
+        DROP TRIGGER items_ai;
+        DROP TRIGGER items_ad;
+        DROP TRIGGER items_au;
+        DROP TABLE items_fts;
+        CREATE VIRTUAL TABLE items_fts USING fts5(
+            title, source_app, source_app_name, source_title, ocr_text,
+            content='items', content_rowid='id', tokenize='unicode61 remove_diacritics 2');
+        CREATE TRIGGER items_ai AFTER INSERT ON items BEGIN
+            INSERT INTO items_fts(rowid, title, source_app, source_app_name, source_title, ocr_text)
+            VALUES (new.id, new.title, new.source_app, new.source_app_name, new.source_title, new.ocr_text);
+        END;
+        CREATE TRIGGER items_ad AFTER DELETE ON items BEGIN
+            INSERT INTO items_fts(items_fts, rowid, title, source_app, source_app_name, source_title, ocr_text)
+            VALUES ('delete', old.id, old.title, old.source_app, old.source_app_name, old.source_title, old.ocr_text);
+        END;
+        CREATE TRIGGER items_au AFTER UPDATE ON items BEGIN
+            INSERT INTO items_fts(items_fts, rowid, title, source_app, source_app_name, source_title, ocr_text)
+            VALUES ('delete', old.id, old.title, old.source_app, old.source_app_name, old.source_title, old.ocr_text);
+            INSERT INTO items_fts(rowid, title, source_app, source_app_name, source_title, ocr_text)
+            VALUES (new.id, new.title, new.source_app, new.source_app_name, new.source_title, new.ocr_text);
+        END;
+        INSERT INTO items_fts(items_fts) VALUES ('rebuild');
+        """,
     ];
+
+    /// <summary>An item's app, with an empty name (a process Windows would not name) counted as none.</summary>
+    private const string AppExpression = "NULLIF(source_app, '')";
+
+    /// <summary>
+    /// The name of the app <paramref name="app"/> (a process name expression): the name on its newest item that has
+    /// one, so every item of an app goes by the same name, including older ones saved without it. Null when none has.
+    /// </summary>
+    /// <summary>
+    /// The same names for every app at once (<c>app_names(app, name)</c>), for sorting by app. With a single max(),
+    /// SQLite takes the name from the newest named item of each app.
+    /// </summary>
+    private const string AppNamesTable = """
+        WITH app_names AS (
+            SELECT source_app AS app, source_app_name AS name, MAX(created_utc) FROM items
+            WHERE NULLIF(source_app_name, '') IS NOT NULL GROUP BY source_app COLLATE NOCASE)
+        """;
+
+    private static string AppNameOf(string app) => $"""
+        (SELECT named.source_app_name FROM items named
+         WHERE named.source_app = {app} COLLATE NOCASE AND NULLIF(named.source_app_name, '') IS NOT NULL
+         ORDER BY named.created_utc DESC LIMIT 1)
+        """;
 
     private readonly string _connectionString;
 
@@ -88,9 +142,9 @@ public sealed class LibraryRepository
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO items (kind, file_path, project_path, thumb_path, title, source_app, source_title,
+            INSERT INTO items (kind, file_path, project_path, thumb_path, title, source_app, source_app_name, source_title,
                                created_utc, width, height, duration_ms, bytes, ocr_text)
-            VALUES ($kind, $file, $project, $thumb, $title, $app, $window, $created, $width, $height, $duration, $bytes, $ocr);
+            VALUES ($kind, $file, $project, $thumb, $title, $app, $appName, $window, $created, $width, $height, $duration, $bytes, $ocr);
             SELECT last_insert_rowid();
             """;
         Bind(command, item);
@@ -109,9 +163,9 @@ public sealed class LibraryRepository
             using var command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = """
-                INSERT OR IGNORE INTO items (kind, file_path, project_path, thumb_path, title, source_app, source_title,
+                INSERT OR IGNORE INTO items (kind, file_path, project_path, thumb_path, title, source_app, source_app_name, source_title,
                                              created_utc, width, height, duration_ms, bytes, ocr_text)
-                VALUES ($kind, $file, $project, $thumb, $title, $app, $window, $created, $width, $height, $duration, $bytes, $ocr);
+                VALUES ($kind, $file, $project, $thumb, $title, $app, $appName, $window, $created, $width, $height, $duration, $bytes, $ocr);
                 """;
             Bind(command, item);
             added += command.ExecuteNonQuery();
@@ -174,7 +228,7 @@ public sealed class LibraryRepository
         using var command = connection.CreateCommand();
         command.CommandText = """
             UPDATE items SET kind = $kind, file_path = $file, project_path = $project, thumb_path = $thumb,
-                title = $title, source_app = $app, source_title = $window, created_utc = $created, width = $width,
+                title = $title, source_app = $app, source_app_name = $appName, source_title = $window, created_utc = $created, width = $width,
                 height = $height, duration_ms = $duration, bytes = $bytes, ocr_text = $ocr
             WHERE id = $id;
             """;
@@ -207,12 +261,8 @@ public sealed class LibraryRepository
         using var connection = Open();
         using var command = connection.CreateCommand();
         var where = new List<string>();
-        if (query.Kind is { } kind)
-        {
-            where.Add("kind = $kind");
-            command.Parameters.AddWithValue("$kind", kind.ToString());
-        }
-
+        AddKind(command, where, query.Kind);
+        AddApp(command, where, query.SourceApp, query.NoSourceApp);
         var match = BuildMatch(query.Text);
         if (match is not null)
         {
@@ -220,10 +270,14 @@ public sealed class LibraryRepository
             command.Parameters.AddWithValue("$match", match);
         }
 
+        // Sorting by app needs each app's name: worked out once per app here, not once per item (seconds on a big library).
+        var byApp = query.Sort == LibrarySort.App;
         command.CommandText = $"""
+            {(byApp ? AppNamesTable : "")}
             SELECT {Columns} FROM items
-            {(where.Count > 0 ? "WHERE " + string.Join(" AND ", where) : string.Empty)}
-            ORDER BY created_utc DESC, id DESC
+            {(byApp ? "LEFT JOIN app_names ON app_names.app = items.source_app COLLATE NOCASE" : "")}
+            {Where(where)}
+            ORDER BY {OrderBy(query.Sort, query.Descending)}
             LIMIT $limit OFFSET $offset;
             """;
         command.Parameters.AddWithValue("$limit", Math.Clamp(query.Limit, 1, 100_000));
@@ -242,6 +296,101 @@ public sealed class LibraryRepository
         }
 
         return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>How many items of each kind there are, among those from one app when one is given.</summary>
+    public IReadOnlyDictionary<LibraryItemKind, int> KindCounts(string? sourceApp = null, bool noSourceApp = false)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        var where = new List<string>();
+        AddApp(command, where, sourceApp, noSourceApp);
+        command.CommandText = $"SELECT kind, COUNT(*) FROM items {Where(where)} GROUP BY kind;";
+        var counts = Enum.GetValues<LibraryItemKind>().ToDictionary(k => k, _ => 0);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            if (Enum.TryParse<LibraryItemKind>(reader.GetString(0), out var kind))
+            {
+                counts[kind] += reader.GetInt32(1);
+            }
+        }
+
+        return counts;
+    }
+
+    /// <summary>
+    /// The apps items came from, most items first, then by name, with one entry (app null) for the items that have
+    /// none last. Apps whose process names differ only in case are one app, spelled as on its newest item, and named
+    /// as on its newest item that has a name (of any kind: older captures have none). Only items of
+    /// <paramref name="kind"/> count when it is given.
+    /// </summary>
+    public IReadOnlyList<LibraryAppCount> AppCounts(LibraryItemKind? kind = null)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        var where = new List<string>();
+        AddKind(command, where, kind);
+
+        // With a single max() in the query, SQLite takes the other columns from the row that has it: the newest.
+        command.CommandText = $"""
+            SELECT g.app, g.n, {AppNameOf("g.app")} AS name
+            FROM (SELECT {AppExpression} AS app, COUNT(*) AS n, MAX(created_utc) FROM items {Where(where)}
+                  GROUP BY app COLLATE NOCASE) g
+            ORDER BY g.n DESC, (g.app IS NULL), COALESCE(name, g.app) COLLATE NOCASE;
+            """;
+        var counts = new List<LibraryAppCount>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            counts.Add(new LibraryAppCount(
+                reader.IsDBNull(0) ? null : reader.GetString(0), reader.GetInt32(1), reader.IsDBNull(2) ? null : reader.GetString(2)));
+        }
+
+        return counts;
+    }
+
+    private static void AddKind(SqliteCommand command, List<string> where, LibraryItemKind? kind)
+    {
+        if (kind is { } k)
+        {
+            where.Add("kind = $kind");
+            command.Parameters.AddWithValue("$kind", k.ToString());
+        }
+    }
+
+    private static void AddApp(SqliteCommand command, List<string> where, string? sourceApp, bool noSourceApp)
+    {
+        if (!string.IsNullOrEmpty(sourceApp))
+        {
+            where.Add("source_app = $app COLLATE NOCASE");
+            command.Parameters.AddWithValue("$app", sourceApp);
+        }
+        else if (noSourceApp)
+        {
+            where.Add($"{AppExpression} IS NULL");
+        }
+    }
+
+    private static string Where(List<string> where) =>
+        where.Count > 0 ? "WHERE " + string.Join(" AND ", where) : string.Empty;
+
+    /// <summary>
+    /// The ORDER BY for a sort, from fixed text only. Items without a value (no app, no length) come last either
+    /// way; ties go newest first, then by id so the order is stable between refreshes.
+    /// </summary>
+    private static string OrderBy(LibrarySort sort, bool descending)
+    {
+        var direction = descending ? "DESC" : "ASC";
+        return sort switch
+        {
+            LibrarySort.Name => $"title COLLATE NOCASE {direction}, created_utc DESC, id DESC",
+            LibrarySort.Size => $"bytes {direction}, created_utc DESC, id DESC",
+            LibrarySort.Type => $"kind {direction}, created_utc DESC, id DESC",
+            LibrarySort.App => $"({AppExpression} IS NULL), COALESCE(app_names.name, {AppExpression}) COLLATE NOCASE {direction}, created_utc DESC, id DESC",
+            LibrarySort.Length => $"(duration_ms IS NULL), duration_ms {direction}, created_utc DESC, id DESC",
+            _ => $"created_utc {direction}, id {direction}",
+        };
     }
 
     /// <summary>
@@ -341,6 +490,7 @@ public sealed class LibraryRepository
         command.Parameters.AddWithValue("$thumb", Db(item.ThumbnailPath));
         command.Parameters.AddWithValue("$title", item.Title);
         command.Parameters.AddWithValue("$app", Db(item.SourceApp));
+        command.Parameters.AddWithValue("$appName", Db(item.SourceAppName));
         command.Parameters.AddWithValue("$window", Db(item.SourceTitle));
         command.Parameters.AddWithValue("$created", item.CreatedUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("$width", item.Width);
@@ -372,6 +522,7 @@ public sealed class LibraryRepository
                 DurationMs = reader.IsDBNull(11) ? null : reader.GetInt64(11),
                 Bytes = reader.GetInt64(12),
                 OcrText = reader.IsDBNull(13) ? null : reader.GetString(13),
+                SourceAppName = reader.IsDBNull(14) ? null : reader.GetString(14),
             });
         }
 

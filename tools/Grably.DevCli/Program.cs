@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Grably.Core;
 using Grably.Core.Annotations;
+using Grably.Core.Capture;
 using Grably.Core.Geometry;
 using Grably.Core.Hotkeys;
 using Grably.Core.Imaging;
@@ -25,15 +26,17 @@ internal static class Program
         ("hotkey-selftest [gesture]", "Register a global hotkey, press it with SendInput, check it arrives. Default Ctrl+Alt+Shift+F24."),
         ("send-keys <gesture> [--require-foreground <title|*part>]", "Press a key combination; with the guard, only if that window is in front."),
         ("monitors", "List monitors with physical bounds, work area and DPI."),
-        ("windows", "List capturable top-level windows in z-order with their visible bounds."),
+        ("windows", "List capturable top-level windows in z-order with their visible bounds and app (process and name, as the library records it)."),
+        ("app-icons", "Name the app of every visible window as a capture does and save its icon: PASS per app whose icon is a readable PNG (honours GRABLY_HOME)."),
         ("screenshot <target> [--cursor] [--out f.png]", "Grab --all, --monitor N, --region x,y,w,h, --foreground or --window <title>."),
         ("mouse click x,y | drag x1,y1 x2,y2 | rightclick x,y  --require-window <title>",
             "Synthesise mouse input in physical pixels; refuses unless a window with that exact title is visible."),
         ("wait-window <title> [seconds] [--contains]", "Wait until a window with that title (or containing it) is visible (default 5 s)."),
         ("render <doc.json image.png | project.grably> --out f.png", "Flatten annotations over their image with the app's renderer."),
         ("project <project.grably>", "List a project's image path, size, crop and annotations."),
-        ("library [--search text] [--expect-file f.png [--editable]]",
-            "List the library (newest first); with --expect-file, PASS if that file is in it (and has its project)."),
+        ("library [--search text] [--kind screenshot|recording|gif|audio] [--app name|none] [--sort date|name|size|type|app|length] [--asc] [--expect-file f.png [--editable] [--expect-app name]]",
+            "List the library (newest first unless sorted); with --expect-file, PASS if that file is in it (with its project, from that app)."),
+        ("library apps [--kind k]", "List the apps items came from, with how many items each has (as the Library's sidebar does)."),
         ("ocr <image> | --selftest [--out f.png]", "Read the text in an image with Windows OCR; --selftest renders known text (saved with --out) and checks it."),
         ("stitch --synthetic [--out f.png] | <a.png b.png ...> --out f.png",
             "Stitch scrolling-capture frames; --synthetic checks a generated page is reproduced exactly."),
@@ -54,8 +57,8 @@ internal static class Program
         ("effects-test [--keep]", "Test pattern with a scripted pointer, click, shortcut and a generated camera: PASS if each is in the video."),
         ("recovery-test", "Kill a test-pattern recording mid-way, then save it as Grably does at startup: PASS if it plays."),
         ("window-test [--keep]", "Record a test window while it grows, is minimised, restored and closed: PASS if all are handled."),
-        ("export (video | --sample) --keep a-b,c-d [--format mp4|gif] [--height H] [--out f]",
-            "Export kept ranges (seconds); PASS if the length is the kept total within one frame (a GIF must also decode)."),
+        ("export (video | --sample) --keep a-b,c-d [--format mp4|gif|m4a] [--height H] [--out f]",
+            "Export kept ranges (seconds); PASS if the length is the kept total within one frame (a GIF must also decode; an M4A must be AAC only, branded M4A, and with --sample never silent)."),
     ];
 
     private static int Main(string[] args)
@@ -73,6 +76,7 @@ internal static class Program
             {
                 "monitors" => ListMonitors(),
                 "windows" => ListWindows(),
+                "app-icons" => RunSta(AppIcons),
                 "screenshot" => Screenshot(args[1..]),
                 "mouse" => Mouse(args[1..]),
                 "wait-window" when args.Length > 1 => WaitWindow(
@@ -96,7 +100,8 @@ internal static class Program
                 "window-test" => WindowTestCommands.WindowTest(args[1..]),
                 "recovery-test" => RecoveryCommands.RecoveryTest(args[1..]),
                 "project" when args.Length > 1 => DescribeProject(args[1]),
-                "library" => ListLibrary(OptionValue(args, "--search"), OptionValue(args, "--expect-file"), args.Contains("--editable")),
+                "library" when args.Length > 1 && args[1] == "apps" => ListApps(ParseKind(OptionValue(args, "--kind"))),
+                "library" => ListLibrary(args),
                 "version" => PrintVersion(),
                 "paths" => PrintPaths(),
                 "hotkey-selftest" => HotkeySelfTest(args.Length > 1 ? args[1] : "Ctrl+Alt+Shift+F24"),
@@ -150,8 +155,15 @@ internal static class Program
         return 0;
     }
 
-    private static int ListLibrary(string? search, string? expectFile, bool editable)
+    private static LibraryItemKind? ParseKind(string? kind) =>
+        kind is null ? null
+        : Enum.TryParse<LibraryItemKind>(kind, ignoreCase: true, out var parsed) ? parsed
+        : throw new ArgumentException($"Unknown kind '{kind}'. Known: {string.Join(", ", Enum.GetNames<LibraryItemKind>()).ToLowerInvariant()}.");
+
+    private static int ListLibrary(string[] args)
     {
+        var expectFile = OptionValue(args, "--expect-file");
+        var expectApp = OptionValue(args, "--expect-app");
         var paths = AppPaths.FromEnvironment();
         if (!File.Exists(paths.LibraryDatabase))
         {
@@ -159,13 +171,23 @@ internal static class Program
             return expectFile is null ? 0 : Expect(false, $"{expectFile} is in the library");
         }
 
+        var sort = OptionValue(args, "--sort") is { } name
+            ? Enum.TryParse<LibrarySort>(name, ignoreCase: true, out var parsed) ? parsed : throw new ArgumentException($"Unknown sort '{name}'.")
+            : LibrarySort.Date;
+        var app = OptionValue(args, "--app");
         var repository = new LibraryRepository(paths.LibraryDatabase);
-        var items = repository.Query(new LibraryQuery(search));
+        var items = repository.Query(new LibraryQuery(OptionValue(args, "--search"), ParseKind(OptionValue(args, "--kind")))
+        {
+            SourceApp = app is null or "none" ? null : app,
+            NoSourceApp = app == "none",
+            Sort = sort,
+            Descending = !args.Contains("--asc"),
+        });
         foreach (var item in items)
         {
             Console.WriteLine(
-                $"{item.Id,5} {item.Kind,-10} {item.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss} {item.Width}x{item.Height} \"{item.Title}\" "
-                + $"app={item.SourceApp ?? "-"} file={item.FilePath ?? "-"} project={item.ProjectPath ?? "-"}");
+                $"{item.Id,5} {item.Kind,-10} {item.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss} {item.Width}x{item.Height} {item.Bytes,10} \"{item.Title}\" "
+                + $"app={item.SourceApp ?? "-"}{(item.SourceAppName is null ? "" : $" \"{item.SourceAppName}\"")} file={item.FilePath ?? "-"} project={item.ProjectPath ?? "-"}");
         }
 
         Console.WriteLine($"{items.Count} of {repository.Count()} item(s)");
@@ -175,8 +197,36 @@ internal static class Program
         }
 
         var found = repository.FindByFile(Path.GetFullPath(expectFile));
-        var ok = found is not null && (!editable || (found.ProjectPath is { } project && File.Exists(project)));
-        return Expect(ok, editable ? $"{expectFile} is in the library with its project" : $"{expectFile} is in the library");
+        if (found is not null && expectApp is not null)
+        {
+            Console.WriteLine($"     {Path.GetFileName(expectFile)} came from app={found.SourceApp ?? "-"} \"{found.SourceAppName ?? "-"}\"");
+        }
+
+        var ok = found is not null
+            && (!args.Contains("--editable") || (found.ProjectPath is { } project && File.Exists(project)))
+            && (expectApp is null || string.Equals(found.SourceApp, expectApp, StringComparison.OrdinalIgnoreCase));
+        var what = $"{expectFile} is in the library"
+            + (args.Contains("--editable") ? " with its project" : string.Empty)
+            + (expectApp is null ? string.Empty : $" from {expectApp}");
+        return Expect(ok, what);
+    }
+
+    private static int ListApps(LibraryItemKind? kind)
+    {
+        var paths = AppPaths.FromEnvironment();
+        if (!File.Exists(paths.LibraryDatabase))
+        {
+            Console.WriteLine($"No library yet at {paths.LibraryDatabase}");
+            return 0;
+        }
+
+        var repository = new LibraryRepository(paths.LibraryDatabase);
+        foreach (var (app, count, name) in repository.AppCounts(kind))
+        {
+            Console.WriteLine($"{count,6}  {app ?? "(no app)"}{(name is null ? "" : $" \"{name}\"")}");
+        }
+
+        return 0;
     }
 
     private static int Expect(bool ok, string what)
@@ -202,10 +252,50 @@ internal static class Program
         foreach (var w in WindowEnumerator.GetVisibleWindows())
         {
             var title = w.Title.Length > 60 ? w.Title[..60] + "..." : w.Title;
-            Console.WriteLine($"0x{w.Handle:X8}  {w.Bounds,-24} {w.ProcessName,-20} {w.ClassName,-28} {title}");
+            var app = AppIdentityResolver.Resolve(w);
+            var name = app is null ? "-" : $"{app.ProcessName} \"{app.DisplayName}\"{(app.AppUserModelId is null ? "" : " (packaged)")}";
+            Console.WriteLine($"0x{w.Handle:X8}  {w.Bounds,-24} {name,-44} {w.ClassName,-28} {title}");
         }
 
         return 0;
+    }
+
+    /// <summary>
+    /// Names the app of every visible window as a capture would, saving each app's icon under the data folder, then
+    /// checks every icon is a readable PNG of the expected size.
+    /// </summary>
+    private static int AppIcons()
+    {
+        var paths = AppPaths.FromEnvironment();
+        var apps = new Grably.App.Library.AppSources(paths, Microsoft.Extensions.Logging.Abstractions.NullLogger<Grably.App.Library.AppSources>.Instance);
+        var seen = new Dictionary<string, CaptureSource>(StringComparer.OrdinalIgnoreCase);
+        foreach (var window in WindowEnumerator.GetVisibleWindows())
+        {
+            if (apps.Describe(window) is { ProcessName: { } process } source)
+            {
+                seen.TryAdd(process, source);
+            }
+        }
+
+        // Packaged apps' logos are read in the background: give them a moment.
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (DateTime.UtcNow < deadline && seen.Keys.Any(app => !File.Exists(apps.IconPath(app))))
+        {
+            System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+            Thread.Sleep(100);
+        }
+
+        var failures = 0;
+        foreach (var (app, source) in seen.OrderBy(s => s.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            var icon = apps.Icon(app);
+            var ok = icon is System.Windows.Media.Imaging.BitmapSource { PixelWidth: > 0 } bitmap && bitmap.PixelWidth <= 256;
+            Console.WriteLine($"{(ok ? "PASS" : "FAIL")} {app,-28} \"{source.AppName ?? app}\" {(icon is System.Windows.Media.Imaging.BitmapSource b ? $"{b.PixelWidth}x{b.PixelHeight}" : "no icon")}");
+            failures += ok ? 0 : 1;
+        }
+
+        Console.WriteLine($"{seen.Count} app(s), {failures} without an icon; icons in {paths.AppIconsFolder}");
+        return failures == 0 ? 0 : 1;
     }
 
     private static int Screenshot(string[] args)

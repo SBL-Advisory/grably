@@ -20,7 +20,7 @@ public sealed class LibraryActions(
     LibraryService library, EditorService editors, TrimService trims, AppPaths paths, UserNotifications notifications,
     ILogger<LibraryActions> logger)
 {
-    /// <summary>Screenshots open in the image editor, videos in the trim editor, GIFs in the default viewer.</summary>
+    /// <summary>Screenshots open in the image editor, videos in the trim editor, GIFs and sounds in the default app.</summary>
     public void Open(LibraryItem item)
     {
         if (item.Kind == LibraryItemKind.Screenshot)
@@ -37,12 +37,33 @@ public sealed class LibraryActions(
         }
         else
         {
-            Try("open the GIF", () => Process.Start(new ProcessStartInfo(item.FilePath!) { UseShellExecute = true }));
+            Try(item.Kind == LibraryItemKind.Audio ? "play the sound" : "open the GIF", () => Process.Start(new ProcessStartInfo(item.FilePath!) { UseShellExecute = true }));
+        }
+    }
+
+    /// <summary>
+    /// Saves the sound of each recording in <paramref name="items"/> as an M4A beside it (the recordings stay), one
+    /// after another in the background; each finished one joins the library. Other items are skipped.
+    /// </summary>
+    public async Task SaveSoundAsync(IReadOnlyCollection<LibraryItem> items)
+    {
+        foreach (var item in items.Where(i => i.Kind == LibraryItemKind.Recording))
+        {
+            if (Exists(item))
+            {
+                await trims.ExportSoundAsync(item.FilePath!);
+            }
         }
     }
 
     public void CopyImage(LibraryItem item)
     {
+        if (item.Kind == LibraryItemKind.Audio)
+        {
+            notifications.Show("A sound has no image to copy. Copy path or drag it out instead.");
+            return;
+        }
+
         if (!Exists(item))
         {
             return;

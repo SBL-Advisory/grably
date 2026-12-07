@@ -32,7 +32,7 @@ namespace Grably.App.Diagnostics;
 internal static class UiSnapshot
 {
     private const string Known =
-        "Library, LibraryShowcase, LibraryEmpty, Settings, SettingsConflict, SettingsYouTube, Editor, Trim, PreRecord, PreRecordUnavailable, "
+        "Library, LibraryShowcase, LibraryList, LibrarySmall, LibraryLarge, LibraryFiltered, LibraryEmpty, Settings, SettingsConflict, SettingsYouTube, Editor, Trim, PreRecord, PreRecordUnavailable, "
         + "PreLive, PreLiveYouTube, RecordingBar, LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust";
 
     /// <summary>Tall enough for the whole Settings page in one image.</summary>
@@ -82,6 +82,10 @@ internal static class UiSnapshot
             {
                 "library" => RenderWindow(SampleLibrary(services, scratch, withItems: true)),
                 "libraryshowcase" => RenderWindow(SampleLibrary(services, scratch, withItems: true, showcase: true)),
+                "librarylist" => RenderWindow(SampleLibrary(services, scratch, withItems: true, showcase: true, view: Core.Settings.LibraryView.List)),
+                "librarysmall" => RenderWindow(SampleLibrary(services, scratch, withItems: true, showcase: true, size: Core.Settings.LibraryTileSize.Small)),
+                "librarylarge" => RenderWindow(SampleLibrary(services, scratch, withItems: true, showcase: true, size: Core.Settings.LibraryTileSize.Large)),
+                "libraryfiltered" => RenderWindow(SampleLibrary(services, scratch, withItems: true, showcase: true, app: "chrome")),
                 "libraryempty" => RenderWindow(SampleLibrary(services, scratch, withItems: false)),
                 "settings" => RenderWindow(SampleSettings(services, conflict: false), height: SettingsHeight),
                 "settingsconflict" => RenderWindow(SampleSettings(services, conflict: true), height: SettingsHeight),
@@ -293,21 +297,27 @@ internal static class UiSnapshot
 
     /// <summary>The Library over a throwaway library with a few screenshots: editable, plain and missing.</summary>
     /// <param name="showcase">For the README: no missing file, and a recording and a GIF among the screenshots.</param>
-    private static LibraryWindow SampleLibrary(IServiceProvider services, string folder, bool withItems, bool showcase = false)
+    /// <param name="view">How the items are shown; the user's saved choice is neither used nor changed.</param>
+    /// <param name="app">Only the items from this app, chosen in the sidebar.</param>
+    private static LibraryWindow SampleLibrary(
+        IServiceProvider services, string folder, bool withItems, bool showcase = false,
+        Core.Settings.LibraryView view = Core.Settings.LibraryView.Grid,
+        Core.Settings.LibraryTileSize size = Core.Settings.LibraryTileSize.Medium,
+        string? app = null)
     {
         var paths = new AppPaths(
             Path.Combine(folder, "roaming"), Path.Combine(folder, "local"), Path.Combine(folder, "Pictures"), Path.Combine(folder, "Videos"));
         var library = new LibraryService(paths, services.GetRequiredService<ILogger<LibraryService>>());
         if (withItems)
         {
-            (string Title, string App, double HoursAgo, int Width, int Height, bool Editable, bool Missing)[] samples =
+            (string Title, string App, string? AppName, double HoursAgo, int Width, int Height, bool Editable, bool Missing)[] samples =
             [
-                ("Grably_2026-11-22_15-30-05", "Code", 0.5, 1280, 800, true, false),
-                ("Checkout error", "msedge", 3, 960, 600, false, false),
-                ("Grably_2026-11-21_09-12-44", "ms-teams", 26, 1600, 900, true, false),
-                ("Quarterly chart", "EXCEL", 50, 800, 800, false, false),
-                ("Grably_2026-11-18_17-02-10", "explorer", 100, 1920, 1080, false, true),
-                ("Login form", "chrome", 150, 700, 900, false, false),
+                ("Grably_2026-11-22_15-30-05", "Code", "Visual Studio Code", 0.5, 1280, 800, true, false),
+                ("Checkout error", "msedge", "Microsoft Edge", 3, 960, 600, false, false),
+                ("Grably_2026-11-21_09-12-44", "ms-teams", "Microsoft Teams", 26, 1600, 900, true, false),
+                ("Quarterly chart", "EXCEL", "Microsoft Excel", 50, 800, 800, false, false),
+                ("Grably_2026-11-18_17-02-10", "explorer", null, 100, 1920, 1080, false, true),
+                ("Login form", "chrome", "Google Chrome", 150, 700, 900, false, false),
             ];
             Directory.CreateDirectory(paths.DefaultScreenshotsFolder);
             Directory.CreateDirectory(paths.ProjectsFolder);
@@ -336,6 +346,7 @@ internal static class UiSnapshot
                 {
                     ProjectPath = sample.Editable ? project : null,
                     SourceApp = sample.App,
+                    SourceAppName = sample.AppName,
                     CreatedUtc = DateTime.UtcNow.AddHours(-sample.HoursAgo),
                 });
                 if (sample.Missing && !showcase)
@@ -356,13 +367,74 @@ internal static class UiSnapshot
                     var file = Path.Combine(paths.DefaultVideosFolder, title + (kind == LibraryItemKind.Gif ? ".gif" : ".mp4"));
                     File.WriteAllBytes(file, []);
                     var frame = SyntheticDesktop(new PixelRect(0, 0, 1280, 720), new PixelRect(200, 120, 880, 480)).ToBitmapSource();
-                    library.AddRecording(file, TimeSpan.FromSeconds(seconds), 1280, 720, frame, "chrome", title, DateTime.Now.AddHours(-hoursAgo), kind);
+                    library.AddRecording(file, TimeSpan.FromSeconds(seconds), 1280, 720, frame, new CaptureSource(title, "chrome", "Google Chrome"), DateTime.Now.AddHours(-hoursAgo), kind);
                 }
+
+                var sound = Path.Combine(paths.DefaultVideosFolder, "Product demo_edited.m4a");
+                File.WriteAllBytes(sound, []);
+                library.AddRecording(
+                    sound, TimeSpan.FromSeconds(134), 0, 0, SampleWaveform(), new CaptureSource("Product demo", "chrome", "Google Chrome"),
+                    DateTime.Now.AddHours(-1.2), LibraryItemKind.Audio);
             }
         }
 
-        var viewModel = ActivatorUtilities.CreateInstance<LibraryViewModel>(services, library);
+        // Drawn icons in the sample folder, never the ones saved for this user's apps; one app has none yet.
+        var apps = new AppSources(paths, services.GetRequiredService<ILogger<AppSources>>());
+        if (withItems)
+        {
+            Directory.CreateDirectory(paths.AppIconsFolder);
+            foreach (var (process, color) in new[] { ("Code", "#2F80ED"), ("msedge", "#13A891"), ("ms-teams", "#6264A7"), ("EXCEL", "#1D7044"), ("chrome", "#E8A317") })
+            {
+                SampleIcon(process, (Color)ColorConverter.ConvertFromString(color), apps.IconPath(process));
+            }
+        }
+
+        var viewModel = ActivatorUtilities.CreateInstance<LibraryViewModel>(services, library, apps);
+        viewModel.ShowForSnapshot(view, size, app);
         return ActivatorUtilities.CreateInstance<LibraryWindow>(services, viewModel);
+    }
+
+    /// <summary>A stand-in for a sound's thumbnail: a wave in Grably orange on black, as ffmpeg's showwavespic draws it.</summary>
+    private static BitmapSource SampleWaveform()
+    {
+        const int width = 720, height = 480;
+        var visual = new DrawingVisual();
+        using (var context = visual.RenderOpen())
+        {
+            context.DrawRectangle(Brushes.Black, null, new Rect(0, 0, width, height));
+            var pen = new Pen(new SolidColorBrush(Color.FromRgb(0xF2, 0x8C, 0x28)), 1);
+            for (var x = 0; x < width; x++)
+            {
+                var amplitude = (0.35 + (0.3 * Math.Sin(x / 37.0)) + (0.2 * Math.Sin(x / 5.3))) * height / 2 * Math.Sqrt(Math.Abs(Math.Sin(x / 90.0)));
+                context.DrawLine(pen, new Point(x + 0.5, (height / 2) - amplitude), new Point(x + 0.5, (height / 2) + amplitude));
+            }
+        }
+
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    /// <summary>A stand-in app icon: the app's first letter on a rounded square of its colour.</summary>
+    private static void SampleIcon(string app, Color color, string path)
+    {
+        var visual = new DrawingVisual();
+        using (var context = visual.RenderOpen())
+        {
+            context.DrawRoundedRectangle(new SolidColorBrush(color), null, new Rect(1, 1, 30, 30), 7, 7);
+            var letter = new FormattedText(
+                app[..1].ToUpperInvariant(), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), 18, Brushes.White, 1);
+            context.DrawText(letter, new Point((32 - letter.Width) / 2, (32 - letter.Height) / 2));
+        }
+
+        var bitmap = new RenderTargetBitmap(AppSources.IconSize, AppSources.IconSize, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file = File.Create(path);
+        encoder.Save(file);
     }
 
     /// <summary>The Settings window; with <paramref name="conflict"/>, as it looks when PrintScreen is taken.</summary>

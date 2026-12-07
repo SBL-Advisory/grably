@@ -7,9 +7,12 @@ using Microsoft.Extensions.Logging;
 
 namespace Grably.Platform.Recording;
 
-/// <summary>What ffprobe says about a video.</summary>
+/// <summary>What ffprobe says about a video (or a sound file: no video, size 0).</summary>
 public sealed record MediaInfo(TimeSpan Duration, int Width, int Height, double FrameRate, bool HasAudio)
 {
+    /// <summary>The file has a picture; a sound-only file has none.</summary>
+    public bool HasVideo => Width > 0;
+
     /// <summary>The length of one frame.</summary>
     public TimeSpan FrameLength => TimeSpan.FromSeconds(1 / Math.Max(1, FrameRate));
 }
@@ -40,17 +43,19 @@ public static class VideoTools
         {
             var root = JsonDocument.Parse(json).RootElement;
             var streams = root.GetProperty("streams").EnumerateArray().ToList();
-            var video = streams.First(s => s.GetProperty("codec_type").GetString() == "video");
+            var duration = TimeSpan.FromSeconds(double.Parse(root.GetProperty("format").GetProperty("duration").GetString()!, CultureInfo.InvariantCulture));
+            var hasAudio = streams.Any(s => s.GetProperty("codec_type").GetString() == "audio");
+            if (streams.FirstOrDefault(s => s.GetProperty("codec_type").GetString() == "video") is not { ValueKind: JsonValueKind.Object } video)
+            {
+                return hasAudio ? new MediaInfo(duration, 0, 0, 30, HasAudio: true) // a sound file (an M4A export)
+                    : throw new InvalidDataException("The file has neither a picture nor sound.");
+            }
+
             var rate = video.GetProperty("avg_frame_rate").GetString()!.Split('/');
             var fps = rate.Length == 2 && double.TryParse(rate[1], CultureInfo.InvariantCulture, out var d) && d > 0
                 ? double.Parse(rate[0], CultureInfo.InvariantCulture) / d
                 : 30;
-            return new MediaInfo(
-                TimeSpan.FromSeconds(double.Parse(root.GetProperty("format").GetProperty("duration").GetString()!, CultureInfo.InvariantCulture)),
-                video.GetProperty("width").GetInt32(),
-                video.GetProperty("height").GetInt32(),
-                fps,
-                streams.Any(s => s.GetProperty("codec_type").GetString() == "audio"));
+            return new MediaInfo(duration, video.GetProperty("width").GetInt32(), video.GetProperty("height").GetInt32(), fps, hasAudio);
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {
@@ -114,9 +119,20 @@ public sealed class VideoExporter(string ffmpeg, EncoderProbe probe, ILogger log
     {
         var info = await VideoTools.ProbeAsync(ffmpeg, input, cancellationToken);
         var fps = (int)Math.Round(info.FrameRate);
-        int width, height;
+        int width = 0, height = 0;
         VideoEncoder? encoder = null;
-        if (settings.Format == ExportFormat.Gif)
+        if (settings.Format == ExportFormat.Audio)
+        {
+            if (!info.HasAudio)
+            {
+                return "This recording has no sound.";
+            }
+        }
+        else if (!info.HasVideo)
+        {
+            return "This file has no picture to export.";
+        }
+        else if (settings.Format == ExportFormat.Gif)
         {
             width = Math.Min(settings.GifWidth, info.Width) & ~1;
             height = (int)Math.Round(info.Height * (double)width / info.Width) & ~1;
@@ -136,7 +152,7 @@ public sealed class VideoExporter(string ffmpeg, EncoderProbe probe, ILogger log
         var arguments = FfmpegArguments.Export(input, edits, settings, info.HasAudio, encoder, quality, width, height, fps, partial);
         logger.LogInformation(
             "Exporting {Format} {Width}x{Height} of {Parts} part(s), {Duration} long, with {Encoder}",
-            settings.Format, width, height, edits.Kept.Count, edits.Duration, encoder?.Name ?? "gif");
+            settings.Format, width, height, edits.Kept.Count, edits.Duration, encoder?.Name ?? (settings.Format == ExportFormat.Gif ? "gif" : "aac"));
         using var process = FfmpegProcess.Start(ffmpeg, arguments, withInput: false, withOutput: true);
         // Stop ffmpeg the moment the export is cancelled, even when the app is closing and nothing awaits this any more.
         using var killOnCancel = cancellationToken.Register(process.Kill);

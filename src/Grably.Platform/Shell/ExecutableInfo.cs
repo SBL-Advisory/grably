@@ -26,7 +26,8 @@ public sealed record ExecutableInfo(string Path, string? Version)
     /// <summary>The executable of a running process, or null when it has exited or cannot be queried.</summary>
     public static ExecutableInfo? ForProcess(int processId) => PathOfProcess(processId) is { } path ? ForFile(path) : null;
 
-    private static string? PathOfProcess(int processId)
+    /// <summary>The full path of a process's executable, or null when it has exited or cannot be queried.</summary>
+    internal static string? PathOfProcess(int processId)
     {
         using var process = PInvoke.OpenProcess_SafeHandle(
             PROCESS_ACCESS_RIGHTS.PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)processId);

@@ -35,10 +35,17 @@ public sealed class SettingsStoreTests : IDisposable
         settings.Recording.Keystrokes = KeystrokeMode.ShortcutsOnly;
         settings.Hotkeys[HotkeyAction.CaptureText] = HotkeyGesture.Parse("Ctrl+Shift+T");
         settings.Hotkeys[HotkeyAction.ScrollingCapture] = HotkeyGesture.None;
+        settings.Library.View = LibraryView.List;
+        settings.Library.TileSize = LibraryTileSize.Large;
+        settings.Library.Sort = Grably.Core.Library.LibrarySort.Name;
+        settings.Library.SortDescending = false;
         store.Save(settings);
 
         var reloaded = new SettingsStore(SettingsPath).Current;
 
+        Assert.Equal(
+            (LibraryView.List, LibraryTileSize.Large, Grably.Core.Library.LibrarySort.Name, false),
+            (reloaded.Library.View, reloaded.Library.TileSize, reloaded.Library.Sort, reloaded.Library.SortDescending));
         Assert.Equal(AppTheme.Dark, reloaded.General.Theme);
         Assert.Equal(60, reloaded.Recording.FrameRate);
         Assert.Equal(KeystrokeMode.ShortcutsOnly, reloaded.Recording.Keystrokes);
@@ -79,6 +86,9 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(HotkeyGesture.Parse("Shift+PrintScreen"), settings.Hotkeys[HotkeyAction.ToggleRecording]);
         Assert.NotNull(settings.Recording);
         Assert.Equal(30, settings.Recording.FrameRate);
+        Assert.Equal(LibraryView.Grid, settings.Library.View); // a file from before the Library had views
+        Assert.Equal(LibraryTileSize.Medium, settings.Library.TileSize);
+        Assert.True(settings.Library.SortDescending);
     }
 
     [Fact]
@@ -266,6 +276,7 @@ public sealed class SettingsStoreTests : IDisposable
         current.Editor.ToolStyles[EditorTool.Arrow] = new AnnotationStyle { Thickness = 9 }; // an editor closes
         current.Recording.FrameRate = 60; // the pre-record bar remembers a choice
         current.Recording.RecordMicrophone = true;
+        current.Library.View = LibraryView.List; // the Library switches to its list
         draft.General.Theme = AppTheme.Dark; // the user's edits in the window
         draft.Screenshot.AfterCapture = AfterCaptureAction.ShowPreview;
         draft.Recording.ShowCountdown = false;
@@ -280,6 +291,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(9, saved.Editor.ToolStyles[EditorTool.Arrow].Thickness);
         Assert.Equal(60, saved.Recording.FrameRate); // not touched in the window: the newer value stays
         Assert.True(saved.Recording.RecordMicrophone);
+        Assert.Equal(LibraryView.List, saved.Library.View);
         Assert.Equal(HotkeyGesture.Parse("Ctrl+PrintScreen"), saved.Hotkeys[HotkeyAction.CaptureFullScreen]);
 
         draft.General.Theme = AppTheme.Light; // the window stays open after a failed save and keeps editing

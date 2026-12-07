@@ -58,6 +58,36 @@ try {
     }
 
     Check (@(Get-ChildItem "$runHome\local\sessions" -Directory -ErrorAction SilentlyContinue).Count -eq 0) 'the session folder is cleaned up'
+
+    # A dragged area records exactly that area, even over a window (the trim editor just opened, or whatever is
+    # there), never the whole window under it (#53).
+    $cx = [int]$m[1].Value + [int]([int]$m[3].Value / 2)
+    $cy = [int]$m[2].Value + [int]([int]$m[4].Value / 2)
+    $from = '{0},{1}' -f ($cx - 200), ($cy - 150)
+    $to = '{0},{1}' -f ($cx + 199), ($cy + 149)
+    $before = @(Get-ChildItem $videos -Filter *.mp4 -ErrorAction SilentlyContinue | ForEach-Object Name)
+    & $DevCli send-keys 'Ctrl+Alt+Shift+F22' | Out-Null
+    & $DevCli wait-window 'Grably capture' 5 | Out-Null
+    & $DevCli mouse drag $from $to --require-window 'Grably capture' | Out-Null
+    Check (Test-WindowVisible 'Grably: ready to record' 5).Visible 'a dragged area opens the pre-record bar'
+    Send-KeysTo 'Enter' 'Grably: ready to record' | Out-Null
+    Check (Test-WindowVisible 'Grably recording' 8).Visible 'the area is being recorded'
+    Start-Sleep -Seconds 2
+    & $DevCli send-keys 'Ctrl+Alt+Shift+F22' | Out-Null
+
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $area = $null
+    while (-not $area -and $clock.Elapsed.TotalSeconds -lt 60) {
+        Start-Sleep -Milliseconds 500
+        $area = Get-ChildItem $videos -Filter *.mp4 -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Name } | Select-Object -First 1
+    }
+
+    Check ($null -ne $area) 'the area recording is saved'
+    if ($area) {
+        Start-Sleep -Seconds 2
+        $size = & $ffprobe -v error -select_streams v:0 -show_entries 'stream=width,height' -of 'csv=p=0' $area.FullName
+        Check ($size -eq '400,300') "the video is the dragged 400x300 area, not the window under it (got $size)"
+    }
 }
 finally {
     Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue

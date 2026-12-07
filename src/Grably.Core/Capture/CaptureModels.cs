@@ -16,8 +16,10 @@ public sealed record MonitorInfo(int Index, string DeviceName, PixelRect Bounds,
 /// <param name="Bounds">The visible frame (DWM extended frame bounds, without the invisible resize border).</param>
 public sealed record WindowInfo(nint Handle, string Title, int ProcessId, string ProcessName, string ClassName, PixelRect Bounds);
 
-/// <summary>Where a screenshot came from, recorded with the capture for the library.</summary>
-public sealed record CaptureSource(string? WindowTitle, string? ProcessName);
+/// <summary>Where a capture came from, recorded with it for the library.</summary>
+/// <param name="ProcessName">The app's process ("chrome"); the library groups captures by it.</param>
+/// <param name="AppName">The app's name as people know it ("Google Chrome"), when it could be read.</param>
+public sealed record CaptureSource(string? WindowTitle, string? ProcessName, string? AppName = null);
 
 public enum CaptureKind
 {

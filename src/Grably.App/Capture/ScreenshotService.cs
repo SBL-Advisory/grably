@@ -1,4 +1,5 @@
 using Grably.App.Capture.Overlay;
+using Grably.App.Library;
 using Grably.App.Shell;
 using Grably.Core.Capture;
 using Grably.Core.Geometry;
@@ -10,15 +11,17 @@ using Microsoft.Extensions.Logging;
 
 namespace Grably.App.Capture;
 
-/// <summary>An area picked on the frozen screen: its pixels, where it is, and the window clicked (if any).</summary>
-public sealed record PickedArea(Grably.Core.Imaging.PixelBuffer Image, PixelRect Area, WindowInfo? Source, DateTime CapturedAt);
+/// <summary>An area picked on the frozen screen: its pixels and where it is.</summary>
+/// <param name="Source">The window the area shows (clicked, or under a dragged area's centre): the capture's app.</param>
+/// <param name="Clicked">The window clicked to pick it whole; null for a dragged area. A recording follows only this one.</param>
+public sealed record PickedArea(Grably.Core.Imaging.PixelBuffer Image, PixelRect Area, WindowInfo? Source, DateTime CapturedAt, WindowInfo? Clicked = null);
 
 /// <summary>
 /// Takes a screenshot: freezes the whole virtual desktop at once, picks the area (overlay, monitor under the pointer,
 /// or the foreground window), crops, and hands the result to <see cref="CaptureDelivery"/>. Runs on the UI thread.
 /// </summary>
 public sealed class ScreenshotService(
-    SettingsStore settings, CaptureDelivery delivery, GlobalHotkeyService hotkeys, UserNotifications notifications,
+    SettingsStore settings, CaptureDelivery delivery, GlobalHotkeyService hotkeys, UserNotifications notifications, AppSources apps,
     ILogger<ScreenshotService> logger)
 {
     /// <summary>True while a capture is being taken (including while the overlay is open).</summary>
@@ -75,7 +78,7 @@ public sealed class ScreenshotService(
             return null;
         }
 
-        return new PickedArea(image.Crop(area.Offset(-desktop.X, -desktop.Y)), area, selection.SourceWindow, capturedAt);
+        return new PickedArea(image.Crop(area.Offset(-desktop.X, -desktop.Y)), area, selection.SourceWindow, capturedAt, selection.ClickedWindow);
     }
 
     /// <param name="kind">What to capture.</param>
@@ -145,7 +148,7 @@ public sealed class ScreenshotService(
             }
 
             var cropped = image.Crop(target.Offset(-desktop.X, -desktop.Y));
-            delivery.Deliver(new CaptureResult(cropped, target, kind, new CaptureSource(source?.Title, source?.ProcessName), capturedAt));
+            delivery.Deliver(new CaptureResult(cropped, target, kind, apps.Describe(source), capturedAt));
         }
         catch (Exception ex)
         {
