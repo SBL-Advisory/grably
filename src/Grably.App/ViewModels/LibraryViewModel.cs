@@ -29,6 +29,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     private readonly LibraryService _library;
     private readonly LibraryActions _actions;
     private readonly Recording.StreamKeyStore _streamKeys;
+    private readonly Recording.YouTubeAccount _youTube;
     private readonly ILogger<LibraryViewModel> _logger;
     private bool _loadFailed;
     private int _generation;
@@ -41,15 +42,16 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     public LibraryViewModel(
         AppCommands commands, SettingsStore settings, LibraryService library, LibraryActions actions, Recording.StreamKeyStore streamKeys,
-        ILogger<LibraryViewModel> logger)
+        Recording.YouTubeAccount youTube, ILogger<LibraryViewModel> logger)
     {
         _commands = commands;
         _settings = settings;
         _library = library;
         _actions = actions;
         _streamKeys = streamKeys;
+        _youTube = youTube;
         _logger = logger;
-        CanGoLive = streamKeys.HasKey;
+        CanGoLive = LiveIsSetUp;
         _searchDelay.Tick += (_, _) =>
         {
             _searchDelay.Stop();
@@ -112,8 +114,8 @@ public sealed partial class LibraryViewModel : ObservableObject
     public void Detach() => _library.Changed -= OnLibraryChanged;
 
     /// <summary>
-    /// Live streaming is set up (a stream key is saved), so the Go live button shows. Checked again whenever the window
-    /// is activated, which follows closing Settings.
+    /// Live streaming is set up (signing in to YouTube is the chosen way, or a stream key is saved), so the Go live
+    /// button shows. Checked again whenever the window is activated, which follows closing Settings.
     /// </summary>
     [ObservableProperty]
     public partial bool CanGoLive { get; set; }
@@ -123,10 +125,12 @@ public sealed partial class LibraryViewModel : ObservableObject
         ? $"Stream to YouTube ({gesture})"
         : "Stream to YouTube";
 
+    private bool LiveIsSetUp => _youTube.IsChosen(_settings.Current.Streaming) || _streamKeys.HasKey;
+
     /// <summary>Reloads the grid from the library. Safe to call often (the window calls it when activated).</summary>
     public void Refresh()
     {
-        CanGoLive = _streamKeys.HasKey;
+        CanGoLive = LiveIsSetUp;
         OnPropertyChanged(nameof(GoLiveTip));
         _ = RefreshAsync();
     }

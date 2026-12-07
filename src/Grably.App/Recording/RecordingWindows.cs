@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Grably.Core.Geometry;
+using Grably.Core.YouTube;
 using Grably.Platform.Display;
 using Grably.Platform.Recording;
 using Microsoft.Extensions.Logging;
@@ -116,10 +117,15 @@ internal sealed class RegionFrameWindow : Window
 /// <param name="MicrophoneFailed">The Microphone switch is off because the microphone could not be opened, not by choice.</param>
 /// <param name="CameraFailed">The Camera switch is off because the camera could not be started, not by choice.</param>
 /// <param name="KeepLocalCopy">Going live: also save the stream as a recording.</param>
+/// <param name="Title">Going live with a YouTube account: the broadcast's title.</param>
+/// <param name="Privacy">Going live with a YouTube account: who can watch.</param>
 internal sealed record PreRecordChoice(
     bool SystemAudio, bool Microphone, int FrameRate, bool Effects = false, bool Camera = false,
     string? MicrophoneId = null, string? CameraId = null, bool MicrophoneFailed = false, bool CameraFailed = false,
-    bool KeepLocalCopy = true);
+    bool KeepLocalCopy = true, string? Title = null, BroadcastPrivacy Privacy = BroadcastPrivacy.Unlisted);
+
+/// <summary>Going live with a YouTube account: the channel, and the title and privacy to start from.</summary>
+internal sealed record YouTubeLiveDefaults(string Channel, string Title, BroadcastPrivacy Privacy);
 
 /// <summary>
 /// The bar shown before recording starts: sound sources (with a live microphone level), effects, camera, frame rate,
@@ -140,6 +146,8 @@ internal sealed class PreRecordWindow
     private readonly ProgressBar _level = new() { Width = 56, Height = 4, Maximum = 1, Margin = new Thickness(6, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly ComboBox _fps = new() { Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly ToggleSwitch? _keepLocalCopy;
+    private readonly Wpf.Ui.Controls.TextBox? _title;
+    private readonly ComboBox? _privacy;
     private readonly ILogger? _logger;
     private string? _microphoneId;
     private string? _cameraId;
@@ -149,7 +157,9 @@ internal sealed class PreRecordWindow
 
     /// <param name="live">Going live instead of recording: the frame rate comes from the stream quality, a switch
     /// says whether to also save a recording, and the button reads Go live.</param>
-    public PreRecordWindow(PixelRect area, PixelRect workArea, PreRecordChoice defaults, ILogger? logger = null, bool live = false)
+    /// <param name="youTube">Going live with a YouTube account: a row above for the channel, title and privacy.</param>
+    public PreRecordWindow(
+        PixelRect area, PixelRect workArea, PreRecordChoice defaults, ILogger? logger = null, bool live = false, YouTubeLiveDefaults? youTube = null)
     {
         _logger = logger;
         _microphoneId = defaults.MicrophoneId;
@@ -194,7 +204,54 @@ internal sealed class PreRecordWindow
             row.Children.Add(element);
         }
 
-        _window.Content = RecordingChrome.Card(row);
+        if (live && youTube is not null)
+        {
+            _title = new Wpf.Ui.Controls.TextBox
+            {
+                Text = youTube.Title,
+                PlaceholderText = "Stream title",
+                MaxLength = YouTubeLiveClient.MaxTitleLength,
+                Width = 300,
+                Margin = new Thickness(0, 0, 8, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = "The title people see on YouTube",
+            };
+            System.Windows.Automation.AutomationProperties.SetName(_title, "Stream title");
+            _privacy = new ComboBox { VerticalAlignment = VerticalAlignment.Center, ToolTip = "Who can watch" };
+            System.Windows.Automation.AutomationProperties.SetName(_privacy, "Who can watch");
+            foreach (var (privacy, label) in PrivacyLabels)
+            {
+                _privacy.Items.Add(new ComboBoxItem { Content = label, Tag = privacy, IsSelected = privacy == youTube.Privacy });
+            }
+
+            var channel = new TextBlock
+            {
+                Text = youTube.Channel,
+                FontWeight = FontWeights.SemiBold,
+                MaxWidth = 220,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(6, 0, 12, 0),
+                ToolTip = $"Going live on the YouTube channel {youTube.Channel}. Settings > Live streaming signs in to another.",
+            };
+            channel.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
+            var details = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+            details.Children.Add(new SymbolIcon { Symbol = SymbolRegular.Live24, VerticalAlignment = VerticalAlignment.Center });
+            details.Children.Add(channel);
+            details.Children.Add(_title);
+            details.Children.Add(_privacy);
+            _window.Content = RecordingChrome.Card(new StackPanel { Children = { details, row } });
+            _window.Loaded += (_, _) =>
+            {
+                _title.Focus();
+                _title.SelectAll();
+            };
+        }
+        else
+        {
+            _window.Content = RecordingChrome.Card(row);
+        }
+
         RecordingChrome.Prepare(_window, (w, h) => RecordingChrome.Beside(area, workArea, w, h));
         _microphone.Checked += (_, _) => StartMeter();
         _microphone.Unchecked += (_, _) => StopMeter();
@@ -229,6 +286,13 @@ internal sealed class PreRecordWindow
 
     /// <summary>The camera currently picked, or null for the first camera found.</summary>
     public string? CameraId => _cameraId;
+
+    private static readonly (BroadcastPrivacy Privacy, string Label)[] PrivacyLabels =
+    [
+        (BroadcastPrivacy.Public, "Public"),
+        (BroadcastPrivacy.Unlisted, "Unlisted (anyone with the link)"),
+        (BroadcastPrivacy.Private, "Private (only you)"),
+    ];
 
     /// <summary>The window itself (UI snapshots).</summary>
     internal Window Window => _window;
@@ -275,6 +339,14 @@ internal sealed class PreRecordWindow
 
     private void Finish(bool record)
     {
+        if (record && _title is not null && YouTubeLiveClient.TitleProblem(_title.Text) is { } problem)
+        {
+            _title.ToolTip = problem;
+            _title.SetResourceReference(Control.BorderBrushProperty, "SystemFillColorCriticalBrush");
+            _title.Focus();
+            return;
+        }
+
         var choice = new PreRecordChoice(
             _system.IsChecked == true,
             _microphone.IsChecked == true,
@@ -285,7 +357,9 @@ internal sealed class PreRecordWindow
             _cameraId,
             _microphoneFailed,
             _cameraFailed,
-            _keepLocalCopy?.IsChecked ?? true);
+            _keepLocalCopy?.IsChecked ?? true,
+            _title?.Text.Trim(),
+            (_privacy?.SelectedItem as ComboBoxItem)?.Tag as BroadcastPrivacy? ?? BroadcastPrivacy.Unlisted);
         _result.TrySetResult(record ? choice : null);
         _window.Close();
     }

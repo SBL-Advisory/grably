@@ -14,6 +14,9 @@ TestResults/
 *.suo
 *.DotSettings.user
 
+# The Google OAuth client for YouTube sign-in (docs/YOUTUBE-SETUP.md), never committed
+build/youtube-oauth.props
+
 # Bundled ffmpeg is downloaded by tools/fetch-ffmpeg.ps1, never committed
 src/Grably.App/ffmpeg/
 

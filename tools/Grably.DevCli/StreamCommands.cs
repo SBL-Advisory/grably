@@ -19,7 +19,7 @@ internal static class StreamCommands
     /// <summary>A made-up key: it must never appear in anything logged.</summary>
     private const string TestKey = "grably-test-key-7f3a9c";
 
-    private const int TestKbps = 3000;
+    internal const int TestKbps = 3000;
 
     public static int StreamTest(string[] args)
     {
@@ -158,7 +158,7 @@ internal static class StreamCommands
 
     /// <summary>What the server received: H.264 and AAC, two-second keyframes, the bitrate, the length, and sync.</summary>
     /// <param name="seconds">The expected length, or null when only part of the stream reached this server.</param>
-    private static int CheckReceived(string ffmpeg, string file, double? seconds, IReadOnlyList<TimeSpan> signals)
+    internal static int CheckReceived(string ffmpeg, string file, double? seconds, IReadOnlyList<TimeSpan> signals)
     {
         if (!File.Exists(file) || new FileInfo(file).Length == 0)
         {
@@ -171,7 +171,7 @@ internal static class StreamCommands
         failures += Check(probe.AudioCodec == "aac", $"the stream has AAC sound ({probe.AudioCodec ?? "none"})");
         failures += seconds is { } length
             ? Check(Math.Abs(probe.Duration - length) <= 0.6, $"the stream lasts {probe.Duration:0.000} s (sent {length} s)")
-            : Check(probe.Duration >= 3, $"the reconnected stream carried on for {probe.Duration:0.000} s");
+            : Check(probe.Duration >= 3, $"the server received {probe.Duration:0.000} s of the stream");
 
         var keyframes = ProbeLines(ffmpeg, ["-select_streams", "v:0", "-skip_frame", "nokey", "-show_entries", "frame=pts_time", "-of", "csv=p=0", file])
             .Select(l => double.Parse(l, CultureInfo.InvariantCulture)).ToList();
@@ -234,10 +234,10 @@ internal static class StreamCommands
     }
 
     /// <summary>A bundled ffmpeg listening for one RTMP stream and copying it into a Matroska file.</summary>
-    private static Process Listen(string ffmpeg, int port, string output)
+    internal static Process Listen(string ffmpeg, int port, string output, string key = TestKey)
     {
         var info = new ProcessStartInfo(ffmpeg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
-        foreach (var a in new[] { "-hide_banner", "-loglevel", "error", "-nostats", "-listen", "1", "-f", "flv", "-i", $"rtmp://127.0.0.1:{port}/live/{TestKey}", "-c", "copy", "-f", "matroska", "-y", output })
+        foreach (var a in new[] { "-hide_banner", "-loglevel", "error", "-nostats", "-listen", "1", "-f", "flv", "-i", $"rtmp://127.0.0.1:{port}/live/{key}", "-c", "copy", "-f", "matroska", "-y", output })
         {
             info.ArgumentList.Add(a);
         }
@@ -248,14 +248,14 @@ internal static class StreamCommands
         return process;
     }
 
-    private static int FreePort()
+    internal static int FreePort()
     {
         using var socket = new TcpListener(IPAddress.Loopback, 0);
         socket.Start();
         return ((IPEndPoint)socket.LocalEndpoint).Port;
     }
 
-    private static void Wait(ScreenRecorder recorder, TimeSpan until)
+    internal static void Wait(ScreenRecorder recorder, TimeSpan until)
     {
         while (recorder.Elapsed < until)
         {
@@ -263,7 +263,7 @@ internal static class StreamCommands
         }
     }
 
-    private static bool WaitFor(Func<bool> condition, TimeSpan limit)
+    internal static bool WaitFor(Func<bool> condition, TimeSpan limit)
     {
         var timer = Stopwatch.StartNew();
         while (!condition())
@@ -295,7 +295,7 @@ internal static class StreamCommands
     }
 
     /// <summary>Prints like <see cref="ConsoleLogger"/> and keeps every line, so the test can look for the key.</summary>
-    private sealed class CapturingLogger : ILogger
+    internal sealed class CapturingLogger : ILogger
     {
         private readonly ConsoleLogger _console = new();
         private readonly List<string> _lines = [];

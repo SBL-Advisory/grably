@@ -10,7 +10,7 @@ namespace Grably.Core.Settings;
 /// </summary>
 public sealed class AppSettings
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
@@ -22,7 +22,7 @@ public sealed class AppSettings
 
     public RecordingSettings Recording { get; set; } = new();
 
-    /// <summary>Live streaming. The stream key is not here: it is kept encrypted elsewhere (StreamKeyStore).</summary>
+    /// <summary>Live streaming. No secret is here: the stream key and the YouTube sign-in are kept encrypted elsewhere.</summary>
     public StreamingSettings Streaming { get; set; } = new();
 
     public EditorSettings Editor { get; set; } = new();
@@ -100,6 +100,11 @@ public sealed class AppSettings
         if (string.IsNullOrWhiteSpace(Streaming.Server))
         {
             Streaming.Server = StreamingSettings.YouTubeServer;
+        }
+
+        if (YouTube.YouTubeLiveClient.TitleProblem(Streaming.LastTitle) is not null)
+        {
+            Streaming.LastTitle = StreamingSettings.DefaultTitle;
         }
 
         Editor ??= new EditorSettings();
@@ -231,13 +236,38 @@ public sealed class StreamingSettings
     /// <summary>YouTube's secure ingest address (Studio's "Stream URL" for RTMPS).</summary>
     public const string YouTubeServer = "rtmps://a.rtmps.youtube.com/live2";
 
-    /// <summary>Where streams go; any RTMP or RTMPS ingest works, YouTube by default.</summary>
+    public const string DefaultTitle = "Live with Grably";
+
+    /// <summary>
+    /// How Grably goes live. Builds without a Google sign-in client always use the stream key, whatever this says.
+    /// </summary>
+    public StreamingMethod Method { get; set; } = StreamingMethod.YouTubeAccount;
+
+    /// <summary>The last broadcast title, offered again next time (YouTube account only).</summary>
+    public string LastTitle { get; set; } = DefaultTitle;
+
+    /// <summary>Who can watch a new broadcast (YouTube account only); the pre-live bar can change it each time.</summary>
+    public YouTube.BroadcastPrivacy Privacy { get; set; } = YouTube.BroadcastPrivacy.Unlisted;
+
+    /// <summary>YouTube asks every broadcast whether it is made for children (YouTube account only).</summary>
+    public bool MadeForKids { get; set; }
+
+    /// <summary>Where streams go with a stream key; any RTMP or RTMPS ingest works, YouTube by default.</summary>
     public string Server { get; set; } = YouTubeServer;
 
     public Recording.StreamQuality Quality { get; set; } = Recording.StreamQuality.Hd1080;
 
     /// <summary>While live, also save the stream as a recording in the library.</summary>
     public bool KeepLocalCopy { get; set; } = true;
+}
+
+public enum StreamingMethod
+{
+    /// <summary>Sign in with Google; Grably creates each broadcast through the YouTube API.</summary>
+    YouTubeAccount,
+
+    /// <summary>A server address and a stream key pasted from the service (YouTube, Twitch or any RTMP server).</summary>
+    StreamKey,
 }
 
 public enum VideoQuality

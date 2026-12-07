@@ -34,6 +34,15 @@
     <None Include="ffmpeg\**\*" Link="ffmpeg\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- The Google OAuth client for YouTube sign-in. Never committed: build/youtube-oauth.props (git ignores it) on a
+       developer PC, or GrablyYouTubeClientId and GrablyYouTubeClientSecret environment variables in the release
+       workflow. Without them the build offers only the stream key. See docs/YOUTUBE-SETUP.md. -->
+  <Import Project="..\..\build\youtube-oauth.props" Condition="Exists('..\..\build\youtube-oauth.props')" />
+  <ItemGroup Condition="'$(GrablyYouTubeClientId)' != '' And '$(GrablyYouTubeClientSecret)' != ''">
+    <AssemblyMetadata Include="GrablyYouTubeClientId" Value="$(GrablyYouTubeClientId)" />
+    <AssemblyMetadata Include="GrablyYouTubeClientSecret" Value="$(GrablyYouTubeClientSecret)" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="H.NotifyIcon.Wpf" />

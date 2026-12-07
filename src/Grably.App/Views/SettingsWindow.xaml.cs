@@ -22,6 +22,7 @@ public partial class SettingsWindow : FluentWindow
         theme.Attach(this);
         Closed += (_, _) =>
         {
+            _viewModel.Detach();
             if (_recording > 0)
             {
                 _recording = 0;
@@ -48,6 +49,10 @@ public partial class SettingsWindow : FluentWindow
         StreamKeyBox.Password = string.Empty;
         _viewModel.RemoveStreamKey();
     }
+
+    private void YouTubeSignIn_Click(object sender, RoutedEventArgs e) => _ = _viewModel.SignInToYouTubeAsync();
+
+    private void YouTubeSignOut_Click(object sender, RoutedEventArgs e) => _ = _viewModel.SignOutOfYouTubeAsync();
 
     private void StreamKeyHelp_Click(object sender, RoutedEventArgs e) =>
         Process.Start(new ProcessStartInfo(SettingsViewModel.StreamKeyHelpUrl) { UseShellExecute = true });

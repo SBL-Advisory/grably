@@ -48,6 +48,9 @@ public sealed class AppPaths
     /// </summary>
     public string StreamKeyFile => Path.Combine(LocalRoot, "stream-key.bin");
 
+    /// <summary>The YouTube sign-in (Google refresh token and channel), encrypted for this Windows user like the stream key.</summary>
+    public string YouTubeTokenFile => Path.Combine(LocalRoot, "youtube-token.bin");
+
     public static AppPaths FromEnvironment()
     {
         var home = Environment.GetEnvironmentVariable(HomeEnvironmentVariable);

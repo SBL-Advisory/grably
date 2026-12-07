@@ -3,6 +3,7 @@ using Grably.Core;
 using Grably.Core.Hotkeys;
 using Grably.Core.Recording;
 using Grably.Core.Settings;
+using Grably.Core.YouTube;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Grably.Tests.App;
@@ -89,5 +90,72 @@ public sealed class StreamingSettingsTests : IDisposable
         File.WriteAllBytes(_paths.StreamKeyFile, [1, 2, 3, 4]);
 
         Assert.Null(new StreamKeyStore(_paths, NullLogger<StreamKeyStore>.Instance).Load());
+    }
+
+    [Fact]
+    public void Going_live_defaults_to_signing_in_to_youtube_with_an_unlisted_broadcast()
+    {
+        var settings = new AppSettings();
+
+        Assert.Equal(StreamingMethod.YouTubeAccount, settings.Streaming.Method);
+        Assert.Equal(BroadcastPrivacy.Unlisted, settings.Streaming.Privacy);
+        Assert.False(settings.Streaming.MadeForKids);
+        Assert.Equal(StreamingSettings.DefaultTitle, settings.Streaming.LastTitle);
+    }
+
+    [Theory]
+    [InlineData("rtmps://a.rtmps.youtube.com/live2", StreamingMethod.YouTubeAccount)]
+    [InlineData("rtmps://a.rtmps.youtube.com/live2/", StreamingMethod.YouTubeAccount)]
+    [InlineData("rtmp://live.twitch.tv/app", StreamingMethod.StreamKey)]
+    public void A_version_1_file_keeps_its_stream_key_only_when_it_streams_somewhere_other_than_youtube(string server, StreamingMethod expected)
+    {
+        Directory.CreateDirectory(_paths.RoamingRoot);
+        File.WriteAllText(_paths.SettingsFile, $$"""{ "schemaVersion": 1, "streaming": { "server": "{{server}}" } }""");
+
+        var settings = new SettingsStore(_paths).Current;
+
+        Assert.Equal(expected, settings.Streaming.Method);
+        Assert.Equal(AppSettings.CurrentSchemaVersion, settings.SchemaVersion);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("a <b> title")]
+    public void A_title_youtube_would_refuse_is_replaced_by_the_default(string title)
+    {
+        var settings = new AppSettings();
+        settings.Streaming.LastTitle = title;
+
+        settings.Normalize();
+
+        Assert.Equal(StreamingSettings.DefaultTitle, settings.Streaming.LastTitle);
+    }
+
+    [Fact]
+    public void The_youtube_sign_in_round_trips_encrypted_and_the_token_is_not_stored_as_text()
+    {
+        var store = new YouTubeTokenStore(_paths, NullLogger<YouTubeTokenStore>.Instance);
+        Assert.False(store.HasSignIn);
+        Assert.Null(store.Load());
+
+        store.Save(new YouTubeSignIn("1//refresh-token-secret", "UC123", "My channel"));
+
+        Assert.Equal(new YouTubeSignIn("1//refresh-token-secret", "UC123", "My channel"), store.Load());
+        var onDisk = File.ReadAllBytes(_paths.YouTubeTokenFile);
+        Assert.DoesNotContain("refresh-token", System.Text.Encoding.UTF8.GetString(onDisk));
+        Assert.DoesNotContain("refresh-token", System.Text.Encoding.Unicode.GetString(onDisk));
+        Assert.DoesNotContain("refresh-token", store.Load()!.ToString());
+
+        store.Remove();
+        Assert.False(store.HasSignIn);
+    }
+
+    [Fact]
+    public void A_damaged_sign_in_file_reads_as_signed_out()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_paths.YouTubeTokenFile)!);
+        File.WriteAllBytes(_paths.YouTubeTokenFile, [1, 2, 3, 4]);
+
+        Assert.Null(new YouTubeTokenStore(_paths, NullLogger<YouTubeTokenStore>.Instance).Load());
     }
 }

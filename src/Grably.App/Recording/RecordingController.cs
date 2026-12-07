@@ -8,6 +8,7 @@ using Grably.Core;
 using Grably.Core.Capture;
 using Grably.Core.Recording;
 using Grably.Core.Settings;
+using Grably.Core.YouTube;
 using Grably.Platform.Capture;
 using Grably.Platform.Display;
 using Grably.Platform.Hotkeys;
@@ -41,12 +42,31 @@ public enum RecordingState
 public sealed class RecordingController(
     ScreenshotService screenshots, SettingsStore settings, AppPaths paths, HotkeyController hotkeys, GlobalHotkeyService globalHotkeys,
     TrayIconController tray, LibraryService library, Trim.TrimService trims, UserNotifications notifications, StreamKeyStore streamKeys,
-    ILogger<RecordingController> logger)
+    YouTubeAccount youTube, ILogger<RecordingController> logger)
 {
     private static readonly Core.Hotkeys.HotkeyGesture Escape = Core.Hotkeys.HotkeyGesture.Parse("Esc");
 
     /// <summary>Refused this many times without ever going live, the stream key (or the channel) is the likely cause.</summary>
     private const int RefusalsBeforeKeyHint = 3;
+
+    /// <summary>
+    /// How often YouTube is asked about the broadcast: often until it is live, then once a minute (each check uses the
+    /// daily API quota that everyone using Grably's Google client shares).
+    /// </summary>
+    private static readonly TimeSpan StartingPoll = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan LivePoll = TimeSpan.FromSeconds(60);
+
+    /// <summary>Not live on YouTube after this long, the user is told what YouTube sees.</summary>
+    private static readonly TimeSpan SlowStart = TimeSpan.FromSeconds(60);
+
+    /// <summary>The broadcast going live with a YouTube account, or null (recording, or a stream key).</summary>
+    private YouTubeBroadcast? _broadcast;
+    private bool _youTubeLive;
+    private string? _youTubeHint;
+
+    /// <summary>YouTube can no longer be asked (the sign-in ended): the bar shows the stream's own state.</summary>
+    private bool _youTubeUnknown;
+    private CancellationTokenSource? _broadcastWatch;
 
     private bool _live;
     private bool _keepLocalCopy = true;
@@ -169,7 +189,17 @@ public sealed class RecordingController(
     private async Task StartAsync(bool live)
     {
         string? streamKey = null;
-        if (live)
+        var useYouTube = live && youTube.IsChosen(settings.Current.Streaming);
+        if (useYouTube)
+        {
+            // AppCommands.GoLive signs in first; this guards every other way in.
+            if (!youTube.IsSignedIn)
+            {
+                notifications.Show("Sign in to YouTube to go live (Settings > Live streaming).");
+                return;
+            }
+        }
+        else if (live)
         {
             // AppCommands.GoLive checks first and opens Settings; this guards every other way in.
             streamKey = streamKeys.Load();
@@ -183,7 +213,12 @@ public sealed class RecordingController(
         _live = live;
         _keyHintShown = false;
         _shownStreamState = null;
+        _broadcast = null;
+        _youTubeLive = false;
+        _youTubeHint = null;
+        _youTubeUnknown = false;
         SetState(RecordingState.Preparing);
+        Task<YouTubeBroadcast>? creating = null;
         try
         {
             PickedArea? picked = null;
@@ -220,7 +255,8 @@ public sealed class RecordingController(
                     options.RecordSystemAudio, options.RecordMicrophone, options.FrameRate, options.ShowEffects, options.WebcamEnabled,
                     options.MicrophoneDeviceId, options.WebcamDeviceId, KeepLocalCopy: streaming.KeepLocalCopy),
                 logger,
-                live);
+                live,
+                useYouTube ? new YouTubeLiveDefaults(youTube.ChannelTitle ?? "YouTube", streaming.LastTitle, streaming.Privacy) : null);
             preRecord.CameraChanged += (_, on) =>
             {
                 if (on)
@@ -259,14 +295,40 @@ public sealed class RecordingController(
             var frameRate = live ? liveFps : choice.FrameRate;
             var (width, height) = OutputSize.For(area.Width, area.Height, maxHeight);
             var warmUp = _probe.ChooseAsync(width, height, liveKbps: live ? liveKbps : null); // during the countdown, so recording starts the moment it ends
+
+            // The broadcast is made during the countdown too: YouTube takes a second or two.
+            creating = useYouTube
+                ? youTube.CreateBroadcastAsync(choice.Title ?? StreamingSettings.DefaultTitle, choice.Privacy, streaming.MadeForKids, CancellationToken.None)
+                : null;
             if (options.ShowCountdown && !await CountdownAsync(area))
             {
+                if (creating is not null)
+                {
+                    _ = DiscardBroadcastAsync(creating);
+                }
+
                 CloseChrome();
                 SetState(RecordingState.Idle);
                 return;
             }
 
             await warmUp;
+            if (creating is not null)
+            {
+                try
+                {
+                    _broadcast = await creating;
+                }
+                catch (YouTubeException ex)
+                {
+                    logger.LogWarning("Going live stopped: the YouTube broadcast could not be made ({Problem})", ex.Problem);
+                    notifications.Show(ex.Message);
+                    CloseChrome();
+                    SetState(RecordingState.Idle);
+                    return;
+                }
+            }
+
             if (choice.Camera && _cameraStart is { } opening)
             {
                 await opening; // usually done by now
@@ -285,7 +347,9 @@ public sealed class RecordingController(
                     FrameRate = frameRate,
                     Quality = options.Quality,
                     MaxHeight = maxHeight,
-                    Stream = live ? new StreamTarget(streaming.Server, streamKey!, liveKbps, choice.KeepLocalCopy) : null,
+                    Stream = !live ? null
+                        : _broadcast is { } broadcast ? new StreamTarget(broadcast.IngestServer, broadcast.StreamKey, liveKbps, choice.KeepLocalCopy)
+                        : new StreamTarget(streaming.Server, streamKey!, liveKbps, choice.KeepLocalCopy),
                     SystemAudio = choice.SystemAudio,
                     SystemAudioDeviceId = options.SystemAudioDeviceId,
                     Microphone = choice.Microphone,
@@ -319,7 +383,16 @@ public sealed class RecordingController(
                         OnStreamState(recorder, state);
                     }
                 });
-                notifications.Show("Going live. Your stream shows in YouTube Studio within about 20 seconds.");
+                if (_broadcast is { } watched)
+                {
+                    notifications.Show($"Going live on {youTube.ChannelTitle}. YouTube starts the broadcast when the stream arrives, in about 20 seconds.");
+                    _broadcastWatch = new CancellationTokenSource();
+                    _ = WatchBroadcastAsync(recorder, watched, _broadcastWatch.Token);
+                }
+                else
+                {
+                    notifications.Show("Going live. Your stream shows in YouTube Studio within about 20 seconds.");
+                }
             }
 
             void OnSourceClosed() => Application.Current?.Dispatcher.BeginInvoke(async () =>
@@ -386,6 +459,12 @@ public sealed class RecordingController(
             logger.LogError(ex, "Recording could not start");
             notifications.Show($"Recording could not start: {ex.Message}");
             CloseChrome();
+            if (_recorder is null && (_broadcast is { } unused ? Task.FromResult(unused) : creating) is { } made)
+            {
+                _broadcast = null;
+                _ = DiscardBroadcastAsync(made); // nothing streams to it
+            }
+
             if (_recorder is not null)
             {
                 // It started before something else failed: never leave it recording without any controls.
@@ -461,12 +540,22 @@ public sealed class RecordingController(
         CloseChrome();
         hotkeys.SetRecordingActive(false);
         tray.SetRecording(false);
+        _broadcastWatch?.Cancel();
+        _broadcastWatch = null;
+        Task? ending = null;
         try
         {
             var result = await recorder.StopAsync();
             if (_live)
             {
                 logger.LogInformation("The stream ended after {Duration}", result.Duration);
+            }
+
+            // The broadcast ends while the recording is saved: a slow network must not hold up the save.
+            if (_broadcast is { } broadcast)
+            {
+                _broadcast = null;
+                ending = EndBroadcastAsync(broadcast);
             }
 
             if (!save || !_keepLocalCopy)
@@ -493,6 +582,17 @@ public sealed class RecordingController(
         }
         finally
         {
+            if (_broadcast is { } unended)
+            {
+                _broadcast = null; // stopping failed before it was ended
+                ending = EndBroadcastAsync(unended);
+            }
+
+            if (ending is not null)
+            {
+                await ending; // never throws, and gives up after 20 s
+            }
+
             _recorder = null;
             _stopping = false;
             SetState(RecordingState.Idle);
@@ -608,10 +708,12 @@ public sealed class RecordingController(
         var microphone = DeviceChoice.Remembered(saved.RecordMicrophone, choice.Microphone, choice.MicrophoneFailed);
         var camera = DeviceChoice.Remembered(saved.WebcamEnabled, choice.Camera, choice.CameraFailed);
         var keepLocalCopy = live ? choice.KeepLocalCopy : current.Streaming.KeepLocalCopy;
+        var title = live && choice.Title is { Length: > 0 } chosen ? chosen : current.Streaming.LastTitle;
+        var privacy = live && choice.Title is not null ? choice.Privacy : current.Streaming.Privacy;
         if (saved.RecordSystemAudio == choice.SystemAudio && saved.RecordMicrophone == microphone
             && saved.FrameRate == choice.FrameRate && saved.ShowEffects == choice.Effects && saved.WebcamEnabled == camera
             && saved.MicrophoneDeviceId == choice.MicrophoneId && saved.WebcamDeviceId == choice.CameraId
-            && current.Streaming.KeepLocalCopy == keepLocalCopy)
+            && current.Streaming.KeepLocalCopy == keepLocalCopy && current.Streaming.LastTitle == title && current.Streaming.Privacy == privacy)
         {
             return;
         }
@@ -625,6 +727,8 @@ public sealed class RecordingController(
         changed.Recording.MicrophoneDeviceId = choice.MicrophoneId;
         changed.Recording.WebcamDeviceId = choice.CameraId;
         changed.Streaming.KeepLocalCopy = keepLocalCopy;
+        changed.Streaming.LastTitle = title;
+        changed.Streaming.Privacy = privacy;
         try
         {
             settings.Save(changed);
@@ -641,11 +745,21 @@ public sealed class RecordingController(
     /// </summary>
     private void OnStreamState(ScreenRecorder recorder, StreamState state)
     {
-        var keyHint = !recorder.StreamWasLive && recorder.StreamFailuresSinceLive >= RefusalsBeforeKeyHint
-            ? "YouTube is not accepting the stream. Check the stream key in Settings > Live streaming, and that live streaming is "
-              + "turned on for your channel (the first time, YouTube can take up to 24 hours)."
-            : null;
-        _bar?.ShowStream(state, keyHint ?? (state == StreamState.Reconnecting ? recorder.StreamProblem : null));
+        var keyHint = recorder.StreamWasLive || recorder.StreamFailuresSinceLive < RefusalsBeforeKeyHint ? null
+            : _broadcast is not null
+            ? "YouTube is not accepting the stream. Check in YouTube Studio that live streaming is turned on for your channel "
+              + "(the first time, YouTube can take up to 24 hours)."
+            : "YouTube is not accepting the stream. Check the stream key in Settings > Live streaming, and that live streaming is "
+              + "turned on for your channel (the first time, YouTube can take up to 24 hours).";
+
+        // With a YouTube account, LIVE means YouTube says so; until then the stream is only connected.
+        var waitingForYouTube = _broadcast is not null && !_youTubeLive && !_youTubeUnknown && state == StreamState.Live;
+        _bar?.ShowStream(
+            waitingForYouTube ? StreamState.Connecting : state,
+            keyHint
+                ?? (state == StreamState.Reconnecting ? recorder.StreamProblem : null)
+                ?? (waitingForYouTube ? _youTubeHint ?? "Connected. Waiting for YouTube to start the broadcast." : null)
+                ?? (_youTubeLive && state == StreamState.Live ? "YouTube says you are live" : null));
         if (keyHint is not null && !_keyHintShown)
         {
             _keyHintShown = true;
@@ -667,6 +781,102 @@ public sealed class RecordingController(
             case StreamState.Failed:
                 notifications.Show("The stream stopped because of a problem." + (_keepLocalCopy ? " The recording goes on." : string.Empty));
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Asks YouTube about the broadcast while streaming (on the UI thread): LIVE shows when YouTube says so, a slow
+    /// start says what YouTube sees, and a broadcast ended in YouTube ends the stream.
+    /// </summary>
+    private async Task WatchBroadcastAsync(ScreenRecorder recorder, YouTubeBroadcast broadcast, CancellationToken cancellationToken)
+    {
+        var started = DateTime.UtcNow;
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            BroadcastStatus status;
+            try
+            {
+                await Task.Delay(_youTubeLive ? LivePoll : StartingPoll, cancellationToken);
+                status = await youTube.GetStatusAsync(broadcast, cancellationToken, withStream: !_youTubeLive);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (YouTubeException ex) when (ex.Problem == YouTubeProblem.SignInNeeded)
+            {
+                logger.LogWarning("The YouTube sign-in ended while live; the stream goes on without YouTube's status");
+                if (_recorder == recorder && !_stopping)
+                {
+                    _youTubeUnknown = true;
+                    notifications.Show("The YouTube sign-in has ended. The stream goes on, but Grably can no longer tell whether YouTube shows it.");
+                    OnStreamState(recorder, recorder.StreamState ?? StreamState.Connecting);
+                }
+
+                return;
+            }
+            catch (YouTubeException ex)
+            {
+                logger.LogWarning("Asking YouTube about the broadcast failed ({Problem}); trying again", ex.Problem);
+                continue; // the stream itself goes on; the next check may work
+            }
+
+            if (_recorder != recorder || _stopping || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (status.IsLive && !_youTubeLive)
+            {
+                _youTubeLive = true;
+                logger.LogInformation("The broadcast is live on YouTube");
+                notifications.Show($"You are live on YouTube: {broadcast.WatchUrl}");
+                OnStreamState(recorder, recorder.StreamState ?? StreamState.Connecting);
+            }
+            else if (status.IsOver)
+            {
+                logger.LogInformation("YouTube ended the broadcast ({Status}); stopping the stream", status.LifeCycle);
+                notifications.Show("The broadcast was ended in YouTube, so the stream stopped." + (_keepLocalCopy ? " The recording is being saved." : string.Empty));
+                await StopAsync(save: true, quiet: true);
+                return;
+            }
+            else if (!_youTubeLive && _youTubeHint is null && DateTime.UtcNow - started > SlowStart)
+            {
+                _youTubeHint = status.IsReceiving
+                    ? "YouTube is receiving the stream but has not started the broadcast. YouTube Studio shows why."
+                    : "YouTube is not receiving the stream yet. Grably keeps trying; check the internet connection.";
+                logger.LogWarning("Not live on YouTube after {Seconds} s (broadcast {Status}, stream {Stream})", (int)SlowStart.TotalSeconds, status.LifeCycle, status.StreamStatus);
+                notifications.Show(_youTubeHint);
+                OnStreamState(recorder, recorder.StreamState ?? StreamState.Connecting);
+            }
+        }
+    }
+
+    /// <summary>Completes the broadcast after the stream stopped (or deletes it if it never went live). Never throws.</summary>
+    private async Task EndBroadcastAsync(YouTubeBroadcast broadcast)
+    {
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            await youTube.EndBroadcastAsync(broadcast, limit.Token);
+        }
+        catch (Exception ex) when (ex is YouTubeException or OperationCanceledException)
+        {
+            // It also ends by itself a little after the stream stops (auto-stop).
+            logger.LogWarning("The YouTube broadcast could not be ended ({Error}); YouTube ends it when the stream stops", ex.GetType().Name);
+        }
+    }
+
+    /// <summary>A broadcast made for a start that was then cancelled: deleted once it exists. Never throws.</summary>
+    private async Task DiscardBroadcastAsync(Task<YouTubeBroadcast> creating)
+    {
+        try
+        {
+            await EndBroadcastAsync(await creating);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            logger.LogInformation("No YouTube broadcast to discard ({Error})", ex is YouTubeException y ? y.Problem.ToString() : ex.GetType().Name);
         }
     }
 
