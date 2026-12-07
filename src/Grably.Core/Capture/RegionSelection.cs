@@ -88,6 +88,12 @@ public sealed class RegionSelection
     /// <summary>The window the result came from (clicked, or under the selection's centre), for the library.</summary>
     public WindowInfo? SourceWindow { get; private set; }
 
+    /// <summary>
+    /// The window the user clicked to pick it whole, and did not resize or move afterwards; null for a dragged or
+    /// adjusted area, even one over a window. Only this makes a recording follow a window.
+    /// </summary>
+    public WindowInfo? ClickedWindow { get; private set; }
+
     /// <summary>True while a selection is visible (dragging or adjusting).</summary>
     public bool HasSelection => Selection is not null && Phase is SelectionPhase.Dragging or SelectionPhase.Adjusting
         or SelectionPhase.Moving or SelectionPhase.Resizing;
@@ -139,16 +145,14 @@ public sealed class RegionSelection
             _resizeEdges = HitHandle(Pointer);
             if (_resizeEdges != ResizeEdges.None)
             {
-                Phase = SelectionPhase.Resizing;
-                SourceWindow = null; // recomputed from the final area
+                Phase = SelectionPhase.Resizing; // the window is dropped on release only if the area changed
                 OnChanged();
                 return;
             }
 
             if (current.Contains(Pointer))
             {
-                Phase = SelectionPhase.Moving;
-                SourceWindow = null;
+                Phase = SelectionPhase.Moving; // a press without moving (a double-click to confirm) keeps the window
                 OnChanged();
                 return;
             }
@@ -189,9 +193,17 @@ public sealed class RegionSelection
                 }
 
                 break;
-            case SelectionPhase.Dragging when AdjustBeforeCapture:
             case SelectionPhase.Moving:
             case SelectionPhase.Resizing:
+                if (Selection != _pressSelection)
+                {
+                    SourceWindow = null; // recomputed from the final area
+                }
+
+                Phase = SelectionPhase.Adjusting;
+                OnChanged();
+                break;
+            case SelectionPhase.Dragging when AdjustBeforeCapture:
                 Phase = SelectionPhase.Adjusting;
                 OnChanged();
                 break;
@@ -236,7 +248,11 @@ public sealed class RegionSelection
         Selection = resize
             ? (s with { Width = Math.Max(1, s.Width + dx), Height = Math.Max(1, s.Height + dy) }).Intersect(Desktop)
             : s.Offset(dx, dy).MoveInside(Desktop);
-        SourceWindow = null;
+        if (Selection != s)
+        {
+            SourceWindow = null;
+        }
+
         OnChanged();
     }
 
@@ -305,6 +321,7 @@ public sealed class RegionSelection
         Phase = SelectionPhase.Done;
         Result = clipped.IsEmpty ? null : clipped;
         Selection = Result;
+        ClickedWindow = Result is null ? null : SourceWindow; // only a click (left unchanged) has set it by now
         SourceWindow ??= Result is { } r ? WindowHitTest.WindowAt(_windows, r.Center) : null;
         OnChanged();
         Completed?.Invoke(this, EventArgs.Empty);

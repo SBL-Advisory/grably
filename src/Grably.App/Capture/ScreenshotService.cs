@@ -11,8 +11,10 @@ using Microsoft.Extensions.Logging;
 
 namespace Grably.App.Capture;
 
-/// <summary>An area picked on the frozen screen: its pixels, where it is, and the window clicked (if any).</summary>
-public sealed record PickedArea(Grably.Core.Imaging.PixelBuffer Image, PixelRect Area, WindowInfo? Source, DateTime CapturedAt);
+/// <summary>An area picked on the frozen screen: its pixels and where it is.</summary>
+/// <param name="Source">The window the area shows (clicked, or under a dragged area's centre): the capture's app.</param>
+/// <param name="Clicked">The window clicked to pick it whole; null for a dragged area. A recording follows only this one.</param>
+public sealed record PickedArea(Grably.Core.Imaging.PixelBuffer Image, PixelRect Area, WindowInfo? Source, DateTime CapturedAt, WindowInfo? Clicked = null);
 
 /// <summary>
 /// Takes a screenshot: freezes the whole virtual desktop at once, picks the area (overlay, monitor under the pointer,
@@ -76,7 +78,7 @@ public sealed class ScreenshotService(
             return null;
         }
 
-        return new PickedArea(image.Crop(area.Offset(-desktop.X, -desktop.Y)), area, selection.SourceWindow, capturedAt);
+        return new PickedArea(image.Crop(area.Offset(-desktop.X, -desktop.Y)), area, selection.SourceWindow, capturedAt, selection.ClickedWindow);
     }
 
     /// <param name="kind">What to capture.</param>

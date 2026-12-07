@@ -234,8 +234,10 @@ public sealed class RecordingController(
 
             var monitors = MonitorService.GetMonitors();
             var monitor = monitors.FirstOrDefault(m => m.Bounds.Contains(picked.Area.Center)) ?? monitors[0];
-            _source = picked.Source is null ? null : apps.Describe(picked.Source); // a screen or an area has no app at all
-            _target = picked.Source is { } window ? CaptureTarget.ForWindow(window)
+            // The app is the window the area shows (clicked or dragged over); only a clicked window is followed as a
+            // window. A dragged area over a window records exactly that area (#53).
+            _source = picked.Source is null ? null : apps.Describe(picked.Source);
+            _target = picked.Clicked is { } window ? CaptureTarget.ForWindow(window)
                 : monitors.FirstOrDefault(m => m.Bounds == picked.Area) is { } whole ? CaptureTarget.ForMonitor(whole)
                 : CaptureTarget.ForRegion(picked.Area, monitors);
             var area = picked.Area.Intersect(monitor.Bounds);

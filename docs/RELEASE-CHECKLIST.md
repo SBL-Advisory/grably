@@ -62,6 +62,10 @@ These scripts click and type, so nobody may use the PC while they run. See [test
   - right-click two recordings in the Library, "Save sound only": both M4As appear under "Sound" with a waveform and their length, and open in the default player
   - a recording without sound: "Sound only" is disabled in the trim editor with its hint, and "Save sound only" says it has no sound
   - "Copy image" is not offered on a sound, and Ctrl+C on one explains why
+- [ ] **Recording an area or a window** (#53), also for going live:
+  - drag an area over part of a window, record, then move and resize that window: the video is only the dragged area (the end-to-end check covers its size), and the item shows that window's app
+  - with "adjust before capture", click a window, then nudge or resize the selection before Enter: the area is recorded, not the window
+  - click a window without changing it, record, then move it: the video follows the window
 - [ ] **Scrolling capture** of a browser page, a chat and a code editor, also at 125 % scaling. This is a known limit: pages that scroll by fractional pixels may stitch with mismatches (#12).
 - [ ] **Recovery:** kill Grably mid-recording, start it again, and try the Save / Delete / Later prompt (#16). Saving a killed recording is automated: `grably-dev recovery-test`.
 - [ ] **Effects:**
