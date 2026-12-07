@@ -1,3 +1,4 @@
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Grably.App.ViewModels;
@@ -23,7 +24,7 @@ public sealed partial class LibraryFacet : ObservableObject
         App = app;
     }
 
-    /// <summary>Identifies the entry between refreshes: the type's name, or the app's name in upper case.</summary>
+    /// <summary>Identifies the entry between refreshes: the type's name, or the app's process name in upper case.</summary>
     public string Key { get; }
 
     /// <summary>The type an entry of the type list stands for; null in the app list.</summary>
@@ -41,15 +42,22 @@ public sealed partial class LibraryFacet : ObservableObject
     [ObservableProperty]
     public partial int Count { get; set; }
 
+    /// <summary>The app's icon, once one was saved; null shows a generic one (and nothing for types).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasIcon))]
+    public partial ImageSource? Icon { get; set; }
+
+    public bool HasIcon => Icon is not null;
+
     public static LibraryFacet ForType(LibraryFilter type, string label) => new(type.ToString(), label, type, null);
 
     public static LibraryFacet AllApps() => new(AllAppsKey, "All apps", null, null);
 
     public static LibraryFacet NoApp() => new(NoAppKey, "Other", null, null);
 
-    public static LibraryFacet ForApp(string app) => new(KeyOf(app), app, null, app);
+    public static LibraryFacet ForApp(string app, string? label = null) => new(KeyOf(app), label ?? app, null, app);
 
-    /// <summary>What screen readers say for the entry: "chrome, 3".</summary>
+    /// <summary>What screen readers say for the entry: "Google Chrome, 3".</summary>
     public override string ToString() => $"{Label}, {Count}";
 
     /// <summary>The key of an app's entry: apps whose names differ only in case are one app, as in the library.</summary>

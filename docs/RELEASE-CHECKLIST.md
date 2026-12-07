@@ -51,6 +51,12 @@ These scripts click and type, so nobody may use the PC while they run. See [test
   - selecting several items, the context menu, Delete, F2, Enter and dragging files out work in both views
   - close and reopen the Library (and Grably): the view, tile size and sort come back, and the Library shows all types and apps
   - keyboard: Tab reaches the sidebar, the toolbar and the items, and Narrator names the view and size buttons
+- [ ] **App names and icons** (#49):
+  - capture a window and record a window of a few Win32 apps (a browser, Office, VS Code) and Store apps (Calculator, Photos, Settings): each shows under its name with its own icon, in the sidebar and in the list's App column, at 100 % and 150 % scaling
+  - an app's icon appears in the open Library right after its first capture
+  - an older library (from before #49) still lists its items under the process name until a new capture of that app names it, then all of that app's items take the name
+  - trim a recording of an app and export it as MP4 and GIF, and save a frame from the trim editor: each keeps the app
+  - kill Grably while recording a window, start it again and save the recording: it keeps the app
 - [ ] **Scrolling capture** of a browser page, a chat and a code editor, also at 125 % scaling. This is a known limit: pages that scroll by fractional pixels may stitch with mismatches (#12).
 - [ ] **Recovery:** kill Grably mid-recording, start it again, and try the Save / Delete / Later prompt (#16). Saving a killed recording is automated: `grably-dev recovery-test`.
 - [ ] **Effects:**

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Grably.Core.Capture;
 using Grably.Core.Geometry;
 using Grably.Core.Hotkeys;
 using Grably.Platform.Display;
@@ -75,6 +76,9 @@ public sealed record RecorderOptions
     /// A live stream cannot be paused.
     /// </summary>
     public StreamTarget? Stream { get; init; }
+
+    /// <summary>The app being recorded, kept in the session file so a recovered recording still knows it.</summary>
+    public CaptureSource? Source { get; init; }
 }
 
 /// <summary>A pointer position, and optionally a click or a key, at a recording time (the effects test's input).</summary>
@@ -300,6 +304,7 @@ public sealed class ScreenRecorder : IAsyncDisposable
                 Height = height,
                 FrameRate = options.FrameRate,
                 Encoder = encoder.Name,
+                Source = options.Source,
             };
             var folder = Path.Combine(options.SessionsFolder, session.Id);
             Directory.CreateDirectory(folder);

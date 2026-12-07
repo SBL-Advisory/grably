@@ -39,6 +39,9 @@ public sealed class AppPaths
 
     public string ThumbnailsFolder => Path.Combine(LocalRoot, "thumbnails");
 
+    /// <summary>The icons of the apps captures came from, one small PNG per app, for the Library.</summary>
+    public string AppIconsFolder => Path.Combine(LocalRoot, "app-icons");
+
     /// <summary>The trim editor's edit lists, one small file per video.</summary>
     public string TrimsFolder => Path.Combine(LocalRoot, "trims");
 

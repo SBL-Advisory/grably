@@ -31,6 +31,9 @@ public sealed record LibraryItem
     /// <summary>Process name of the app the capture came from.</summary>
     public string? SourceApp { get; init; }
 
+    /// <summary>The app's name as people know it ("Google Chrome" for chrome); null for older captures.</summary>
+    public string? SourceAppName { get; init; }
+
     /// <summary>Title of the window the capture came from.</summary>
     public string? SourceTitle { get; init; }
 
@@ -61,7 +64,7 @@ public enum LibrarySort
     /// <summary>Screenshot, recording or GIF.</summary>
     Type,
 
-    /// <summary>The app the capture came from; items without one come last.</summary>
+    /// <summary>The app the capture came from, by its name; items without one come last.</summary>
     App,
 
     /// <summary>A recording's length; items without one come last.</summary>
@@ -86,4 +89,9 @@ public sealed record LibraryQuery(string? Text = null, LibraryItemKind? Kind = n
 }
 
 /// <summary>How many items came from one app; <see cref="App"/> is null for the items with no app.</summary>
-public sealed record LibraryAppCount(string? App, int Count);
+/// <param name="DisplayName">The app's name on its newest item that has one ("Google Chrome"), or null.</param>
+public sealed record LibraryAppCount(string? App, int Count, string? DisplayName = null)
+{
+    /// <summary>What to call the app: its name when known, else its process name.</summary>
+    public string? Label => DisplayName ?? App;
+}

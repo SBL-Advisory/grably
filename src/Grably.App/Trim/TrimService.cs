@@ -133,10 +133,14 @@ public sealed class TrimService(
 
     internal void Notify(string message) => notifications.Show(message);
 
-    internal void EditFrame(BitmapSource frame) => editors.OpenImage(frame);
+    /// <summary>A frame of <paramref name="video"/> opens in the image editor, remembering the app the video shows.</summary>
+    internal void EditFrame(BitmapSource frame, string video) => editors.OpenImage(frame, library.SourceOf(video));
 
-    /// <summary>A finished export joins the library, with a thumbnail of its first frame.</summary>
-    internal async Task AddToLibraryAsync(string ffmpeg, string file, ExportFormat format)
+    /// <summary>
+    /// A finished export of <paramref name="video"/> joins the library, with a thumbnail of its first frame and the
+    /// app the video was recorded from.
+    /// </summary>
+    internal async Task AddToLibraryAsync(string ffmpeg, string video, string file, ExportFormat format)
     {
         try
         {
@@ -144,7 +148,7 @@ public sealed class TrimService(
             var bytes = await VideoTools.FrameAsync(ffmpeg, file, 0, info.FrameRate, LibraryService.ThumbnailWidth * 2);
             var frame = bytes is null ? null : await Task.Run(() => BitmapConversion.Decode(bytes));
             library.AddRecording(
-                file, info.Duration, info.Width, info.Height, frame, null, null, DateTime.Now,
+                file, info.Duration, info.Width, info.Height, frame, library.SourceOf(video), DateTime.Now,
                 format == ExportFormat.Gif ? LibraryItemKind.Gif : LibraryItemKind.Recording);
             logger.LogInformation("Export added to the library ({Format}, {Duration})", format, info.Duration);
         }

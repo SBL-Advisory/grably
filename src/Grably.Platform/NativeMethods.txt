@@ -74,6 +74,13 @@ HWND_TOPMOST
 PostMessage
 WM_CLOSE
 
+// Which app a captured window belongs to, for the library: the app inside a Store app's frame, its package, its icon
+EnumChildWindows
+GetApplicationUserModelId
+SHGetFileInfo
+SHGFI_FLAGS
+DestroyIcon
+
 // Foreground tracking (what "Capture window" means when started from the tray menu)
 SetWinEventHook
 UnhookWinEvent

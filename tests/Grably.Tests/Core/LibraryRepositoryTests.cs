@@ -319,9 +319,64 @@ public sealed class LibraryRepositoryTests : IDisposable
         Assert.Equal(LibraryRepository.CurrentSchemaVersion, repository.SchemaVersion);
         var item = Assert.Single(repository.Query(new LibraryQuery("quarterly")));
         Assert.Equal(("Old shot", "chrome", 800, 1234L), (item.Title, item.SourceApp, item.Width, item.Bytes));
+        Assert.Null(item.SourceAppName);
         Assert.Equal(new LibraryAppCount("chrome", 1), Assert.Single(repository.AppCounts()));
-        repository.Add(Shot("new", DateTime.UtcNow));
+        repository.Add(Shot("new", DateTime.UtcNow) with { SourceAppName = "Visual Studio Code" });
         Assert.Equal(["new", "Old shot"], repository.Query(new LibraryQuery()).Select(i => i.Title));
+        Assert.Equal("new", Assert.Single(repository.Query(new LibraryQuery("visual studio"))).Title); // the rebuilt index has the name
+        Assert.Equal("Old shot", Assert.Single(repository.Query(new LibraryQuery("chrome"))).Title); // and still the old items
+    }
+
+    [Fact]
+    public void Sorting_a_large_library_by_app_is_quick_named_or_not()
+    {
+        var repository = new LibraryRepository(DbPath);
+        var now = DateTime.UtcNow;
+        string[] apps = ["chrome", "Code", "EXCEL", "explorer", "ms-teams"];
+        repository.AddRange(Enumerable.Range(0, 20_000).Select(i => Shot($"shot {i}", now.AddMinutes(-i), apps[i % apps.Length]) with
+        {
+            SourceAppName = i < 10 && i % apps.Length == 0 ? "Google Chrome" : null, // as right after an upgrade: few names
+        }));
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var found = repository.Query(new LibraryQuery(Limit: 20_000) { Sort = LibrarySort.App, Descending = false });
+        clock.Stop();
+
+        Assert.Equal(20_000, found.Count);
+        Assert.Equal("Code", found[0].SourceApp);              // Code, EXCEL, explorer, Google Chrome (chrome), ms-teams
+        Assert.Equal("chrome", found[12_000].SourceApp);
+        Assert.InRange(clock.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(3)); // once per item it took 10 s and more
+    }
+
+    [Fact]
+    public void App_names_are_kept_searched_and_name_their_app_in_counts_and_order()
+    {
+        var repository = new LibraryRepository(DbPath);
+        var now = DateTime.UtcNow;
+        repository.Add(Shot("old code", now.AddHours(-3), "Code"));                                         // before names were saved
+        repository.Add(Shot("named code", now.AddHours(-2), "code") with { SourceAppName = "Visual Studio Code" });
+        repository.Add(Shot("newest code", now.AddHours(-1), "CODE"));                                     // a name could not be read
+        repository.Add(Shot("zed", now, "zed") with { SourceAppName = "Archive Viewer" });
+
+        var stored = repository.FindByFile(Path.Combine(_folder, "Pictures", "named code.png"))!;
+        Assert.Equal("Visual Studio Code", stored.SourceAppName);
+        repository.Update(stored with { SourceAppName = "VS Code" });
+        Assert.Equal("VS Code", repository.FindByFile(stored.FilePath!)!.SourceAppName);
+
+        Assert.Equal("named code", Assert.Single(repository.Query(new LibraryQuery("vs code"))).Title); // search sees the change
+        Assert.Equal("zed", Assert.Single(repository.Query(new LibraryQuery("archive"))).Title);
+
+        var apps = repository.AppCounts();
+        Assert.Equal(new LibraryAppCount("CODE", 3, "VS Code"), apps[0]); // the newest item that has a name names the app
+        Assert.Equal("VS Code", apps[0].Label);
+        Assert.Equal(new LibraryAppCount("zed", 1, "Archive Viewer"), apps[1]);
+        Assert.Equal("zed", new LibraryAppCount("zed", 1).Label);
+
+        // By the app's name, not its process, and every item of an app under the same name (the unnamed ones too):
+        // "Archive Viewer" comes before "VS Code" although "zed" is after "Code".
+        Assert.Equal(
+            ["zed", "newest code", "named code", "old code"],
+            repository.Query(new LibraryQuery { Sort = LibrarySort.App, Descending = false }).Select(i => i.Title));
     }
 
     [Theory]

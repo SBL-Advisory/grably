@@ -39,6 +39,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     private readonly SettingsStore _settings;
     private readonly LibraryService _library;
     private readonly LibraryActions _actions;
+    private readonly AppSources _appSources;
     private readonly Recording.StreamKeyStore _streamKeys;
     private readonly Recording.YouTubeAccount _youTube;
     private readonly ILogger<LibraryViewModel> _logger;
@@ -60,9 +61,10 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     public LibraryViewModel(
         AppCommands commands, SettingsStore settings, LibraryService library, LibraryActions actions, Recording.StreamKeyStore streamKeys,
-        Recording.YouTubeAccount youTube, ILogger<LibraryViewModel> logger)
+        Recording.YouTubeAccount youTube, AppSources apps, ILogger<LibraryViewModel> logger)
     {
         _commands = commands;
+        _appSources = apps;
         _settings = settings;
         _library = library;
         _actions = actions;
@@ -96,6 +98,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         _remember = true;
 
         _library.Changed += OnLibraryChanged;
+        _appSources.IconSaved += OnLibraryChanged; // a new icon is shown by a refresh like any change
         Refresh();
     }
 
@@ -263,7 +266,11 @@ public sealed partial class LibraryViewModel : ObservableObject
     }
 
     /// <summary>Stops listening to the library (the window closed).</summary>
-    public void Detach() => _library.Changed -= OnLibraryChanged;
+    public void Detach()
+    {
+        _library.Changed -= OnLibraryChanged;
+        _appSources.IconSaved -= OnLibraryChanged;
+    }
 
     /// <summary>
     /// Live streaming is set up (signing in to YouTube is the chosen way, or a stream key is saved), so the Go live
@@ -341,6 +348,15 @@ public sealed partial class LibraryViewModel : ObservableObject
         // Keep the tiles of unchanged items (their selection, thumbnail and place in the scroll).
         var existing = Items.ToDictionary(t => t.Item.Id);
         var tiles = found.Select(item => existing.TryGetValue(item.Id, out var tile) && tile.Item == item ? tile : new LibraryItemViewModel(item)).ToList();
+
+        // Every item of an app goes by the app's sidebar name, which older items (saved without one) do not have.
+        var named = Apps.Where(a => a.App is not null).ToDictionary(a => a.Key);
+        foreach (var tile in tiles)
+        {
+            var facet = named.GetValueOrDefault(LibraryFacet.KeyOf(tile.Item.SourceApp));
+            tile.SetApp(facet?.Label, facet?.Icon);
+        }
+
         var shown = new ShownKey(SearchText, Filter, (SelectedApp ?? _allApps).Key, Sort, SortDescending);
         if (_shown == shown)
         {
@@ -428,11 +444,16 @@ public sealed partial class LibraryViewModel : ObservableObject
             var key = LibraryFacet.KeyOf(count.App);
             if (!existing.TryGetValue(key, out var facet))
             {
-                facet = count.App is null ? LibraryFacet.NoApp() : LibraryFacet.ForApp(count.App);
+                facet = count.App is null ? LibraryFacet.NoApp() : LibraryFacet.ForApp(count.App, count.Label);
             }
-            else if (count.App is not null)
+            else if (count.Label is { } label)
             {
-                facet.Label = count.App; // named as on its newest item
+                facet.Label = label; // named as on its newest item that has a name
+            }
+
+            if (count.App is not null)
+            {
+                facet.Icon = _appSources.Icon(count.App);
             }
 
             facet.Count = count.Count;

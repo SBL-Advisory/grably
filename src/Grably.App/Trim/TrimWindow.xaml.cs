@@ -565,7 +565,7 @@ public partial class TrimWindow
                 return;
             }
 
-            _service.EditFrame(await Task.Run(() => BitmapConversion.Decode(bytes)));
+            _service.EditFrame(await Task.Run(() => BitmapConversion.Decode(bytes)), VideoPath);
         }
         catch (OperationCanceledException)
         {
@@ -665,7 +665,7 @@ public partial class TrimWindow
 
         _exported = output!;
         ShowExportResult($"Saved as {Path.GetFileName(output)}", succeeded: true);
-        await _service.AddToLibraryAsync(_ffmpeg, output!, settings.Format);
+        await _service.AddToLibraryAsync(_ffmpeg, VideoPath, output!, settings.Format);
     }
 
     private void ShowExportResult(string text, bool succeeded)

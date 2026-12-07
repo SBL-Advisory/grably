@@ -91,7 +91,7 @@
                     <ColumnDefinition Width="64" />
                     <ColumnDefinition Width="*" MinWidth="80" />
                     <ColumnDefinition Width="96" />
-                    <ColumnDefinition Width="120" />
+                    <ColumnDefinition Width="156" />
                     <ColumnDefinition Width="132" />
                     <ColumnDefinition Width="104" />
                     <ColumnDefinition Width="64" />
@@ -121,7 +121,17 @@
                     <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
                 </DockPanel>
                 <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{Binding TypeName}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                <TextBlock Grid.Column="3" VerticalAlignment="Center" Margin="0,0,8,0" Text="{Binding AppName}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <DockPanel Grid.Column="3" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <Image
+                        DockPanel.Dock="Left"
+                        Width="16"
+                        Height="16"
+                        Margin="0,0,6,0"
+                        Source="{Binding AppIcon}"
+                        RenderOptions.BitmapScalingMode="HighQuality"
+                        Visibility="{Binding HasAppIcon, Converter={StaticResource Visible}}" />
+                    <TextBlock Text="{Binding AppName}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                </DockPanel>
                 <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="{Binding When}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                 <TextBlock Grid.Column="5" VerticalAlignment="Center" Text="{Binding Dimensions}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                 <TextBlock Grid.Column="6" VerticalAlignment="Center" Text="{Binding LengthText}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
@@ -136,6 +146,29 @@
                 <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" Text="{Binding Count}" Opacity="0.7" />
                 <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
             </DockPanel>
+        </DataTemplate>
+
+        <!-- An app list entry: the app's icon (a generic one until it is saved), its name and its count -->
+        <DataTemplate x:Key="AppFacetTemplate" DataType="{x:Type vm:LibraryFacet}">
+            <DockPanel>
+                <Grid DockPanel.Dock="Left" Width="16" Height="16" Margin="0,0,8,0">
+                    <ui:SymbolIcon x:Name="Generic" Symbol="WindowApps24" FontSize="16" />
+                    <Image x:Name="AppImage" Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality" />
+                </Grid>
+                <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" Text="{Binding Count}" Opacity="0.7" />
+                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Key}" Value="*">
+                    <Setter TargetName="Generic" Property="Symbol" Value="AppsList24" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsNoApp}" Value="True">
+                    <Setter TargetName="Generic" Property="Symbol" Value="Desktop24" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HasIcon}" Value="True">
+                    <Setter TargetName="Generic" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
         </DataTemplate>
 
         <Style x:Key="FacetList" TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
@@ -239,6 +272,7 @@
                     <ListBox
                         x:Name="AppList"
                         Style="{StaticResource FacetList}"
+                        ItemTemplate="{StaticResource AppFacetTemplate}"
                         AutomationProperties.Name="Apps"
                         ItemsSource="{Binding Apps}"
                         SelectedItem="{Binding SelectedApp}" />
@@ -334,7 +368,7 @@
                         <ColumnDefinition Width="64" />
                         <ColumnDefinition Width="*" MinWidth="80" />
                         <ColumnDefinition Width="96" />
-                        <ColumnDefinition Width="120" />
+                        <ColumnDefinition Width="156" />
                         <ColumnDefinition Width="132" />
                         <ColumnDefinition Width="104" />
                         <ColumnDefinition Width="64" />

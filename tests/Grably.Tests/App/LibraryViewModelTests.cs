@@ -64,13 +64,14 @@ public sealed class LibraryViewModelTests : IDisposable
     /// The view model over a library. Its commands and item actions are not used here, so those two services are
     /// stand-ins that were never constructed.
     /// </summary>
-    private LibraryViewModel ViewModel(LibraryService library, SettingsStore settings) => new(
+    private LibraryViewModel ViewModel(LibraryService library, SettingsStore settings, AppSources? apps = null) => new(
         (AppCommands)RuntimeHelpers.GetUninitializedObject(typeof(AppCommands)),
         settings,
         library,
         (LibraryActions)RuntimeHelpers.GetUninitializedObject(typeof(LibraryActions)),
         new StreamKeyStore(_paths, NullLogger<StreamKeyStore>.Instance),
         new YouTubeAccount(new YouTubeTokenStore(_paths, NullLogger<YouTubeTokenStore>.Instance), NullLogger<YouTubeAccount>.Instance),
+        apps ?? new AppSources(_paths, NullLogger<AppSources>.Instance),
         NullLogger<LibraryViewModel>.Instance);
 
     private static string Titles(LibraryViewModel vm) => string.Join(' ', vm.Items.Select(i => i.Title));
@@ -101,6 +102,44 @@ public sealed class LibraryViewModelTests : IDisposable
 
         vm.SelectedApp = vm.Apps.Single(a => a.IsNoApp);
         Assert.Equal("desktop", Titles(vm));
+    });
+
+    [Fact]
+    public void Apps_go_by_their_name_and_icon_older_items_included() => StaRunner.Run(() =>
+    {
+        var library = Library();
+        var apps = new AppSources(_paths, NullLogger<AppSources>.Instance);
+        Directory.CreateDirectory(_paths.AppIconsFolder);
+        var icon = System.Windows.Media.Imaging.BitmapSource.Create(
+            2, 2, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, new byte[16], 8);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(icon));
+        using (var file = File.Create(apps.IconPath("chrome")))
+        {
+            encoder.Save(file);
+        }
+
+        library.Repository.Add(new LibraryItem
+        {
+            Kind = LibraryItemKind.Screenshot,
+            FilePath = Path.Combine(_paths.DefaultScreenshotsFolder, "named.png"),
+            Title = "named",
+            SourceApp = "Chrome",
+            SourceAppName = "Google Chrome",
+            CreatedUtc = DateTime.UtcNow.AddHours(-1), // older than the rest: the name still covers them
+        });
+        var vm = ViewModel(library, Settings(), apps);
+
+        var chrome = vm.Apps.Single(a => a.Label == "Google Chrome");
+        Assert.Equal(4, chrome.Count);
+        Assert.True(chrome.HasIcon);
+        Assert.False(vm.Apps.Single(a => a.Label == "Code").HasIcon); // none saved: a generic icon shows
+        var zebra = vm.Items.Single(i => i.Title == "zebra"); // saved before names were
+        Assert.Equal("Google Chrome", zebra.AppName);
+        Assert.True(zebra.HasAppIcon);
+        Assert.EndsWith("Google Chrome", zebra.Details);
+        Assert.Equal("Code", vm.Items.Single(i => i.Title == "editor").AppName);
+        Assert.Equal("", vm.Items.Single(i => i.Title == "desktop").AppName);
     });
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Grably.App.Library;
 using Grably.App.Shell;
 using Grably.Core.Capture;
 using Grably.Core.Geometry;
@@ -21,7 +22,7 @@ namespace Grably.App.Capture;
 /// </summary>
 public sealed class ScrollingCaptureService(
     ScreenshotService screenshots, CaptureDelivery delivery, GlobalHotkeyService hotkeys, UserNotifications notifications,
-    ILogger<ScrollingCaptureService> logger)
+    AppSources apps, ILogger<ScrollingCaptureService> logger)
 {
     private static readonly HotkeyGesture Escape = HotkeyGesture.Parse("Esc");
 
@@ -62,7 +63,7 @@ public sealed class ScrollingCaptureService(
         }
 
         var (image, steps, ending) = await ScrollAndStitchAsync(picked.Area);
-        var source = new CaptureSource(picked.Source?.Title, picked.Source?.ProcessName);
+        var source = apps.Describe(picked.Source);
         delivery.Deliver(new CaptureResult(image, picked.Area, CaptureKind.Scrolling, source, picked.CapturedAt));
 
         var message = (steps, ending) switch

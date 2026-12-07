@@ -38,6 +38,7 @@ internal static class ServiceRegistration
         services.AddSingleton<CaptureDelivery>();
         services.AddSingleton<EditorService>();
         services.AddSingleton<LibraryService>();
+        services.AddSingleton<AppSources>();
         services.AddSingleton<LibraryActions>();
         services.AddSingleton<OcrService>();
         services.AddSingleton<TextCaptureService>();

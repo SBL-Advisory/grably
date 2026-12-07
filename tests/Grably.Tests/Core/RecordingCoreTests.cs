@@ -113,6 +113,13 @@ public class RecordingCoreTests
             Assert.StartsWith("20261123-093000-", session.Id);
             Assert.Contains("\"state\": \"recording\"", File.ReadAllText(Path.Combine(folder, RecordingSession.FileName)));
 
+            // The app recorded is kept, so a recovered recording still knows it; sessions saved before it read as none.
+            var withApp = session with { Source = new Grably.Core.Capture.CaptureSource("Release notes", "chrome", "Google Chrome") };
+            withApp.Save(folder);
+            Assert.Equal(withApp.Source, RecordingSession.Load(folder)!.Source);
+            session.Save(folder);
+            Assert.Null(RecordingSession.Load(folder)!.Source);
+
             File.WriteAllText(Path.Combine(folder, RecordingSession.FileName), "{ not json");
             Assert.Null(RecordingSession.Load(folder));
         }

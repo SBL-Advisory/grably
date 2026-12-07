@@ -3,6 +3,7 @@ using System.Windows.Media.Imaging;
 using Grably.App.Library;
 using Grably.Core;
 using Grably.Core.Annotations;
+using Grably.Core.Capture;
 using Grably.Core.Library;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -47,6 +48,33 @@ public sealed class LibraryServiceTests : IDisposable
 
     private static string[] Thumbnails(AppPaths paths) =>
         Directory.Exists(paths.ThumbnailsFolder) ? Directory.GetFiles(paths.ThumbnailsFolder) : [];
+
+    [Fact]
+    public void What_is_made_from_a_recording_keeps_the_app_it_was_recorded_from() => StaRunner.Run(() =>
+    {
+        var library = NewService();
+        Directory.CreateDirectory(_paths.DefaultVideosFolder);
+        var video = Path.Combine(_paths.DefaultVideosFolder, "Demo.mp4");
+        File.WriteAllBytes(video, [1, 2, 3]);
+        var chrome = new CaptureSource("Release notes", "chrome", "Google Chrome");
+
+        var recording = library.AddRecording(video, TimeSpan.FromSeconds(5), 640, 360, Image(64, 36), chrome, DateTime.Now)!;
+        Assert.Equal(("chrome", "Google Chrome", "Release notes"), (recording.SourceApp, recording.SourceAppName, recording.SourceTitle));
+
+        // What the trim editor makes from it: an export, and a frame saved from the image editor.
+        var source = library.SourceOf(video.ToUpperInvariant());
+        Assert.Equal(chrome, source);
+        var export = library.AddRecording(Path.Combine(_paths.DefaultVideosFolder, "Demo (1).mp4"), TimeSpan.FromSeconds(2), 640, 360, null, source, DateTime.Now)!;
+        Assert.Equal("Google Chrome", library.Repository.Get(export.Id)!.SourceAppName);
+        var frame = library.RecordSave(Screenshot("Frame.png"), Path.Combine(_folder, "Frame.grably"), Image(64, 36), source)!;
+        Assert.Equal(("chrome", "Google Chrome"), (frame.SourceApp, frame.SourceAppName));
+
+        // Saving again keeps the item's app; a file the library does not know, or a screen recording, has none.
+        Assert.Equal("chrome", library.RecordSave(frame.FilePath!, frame.ProjectPath!, Image(64, 36))!.SourceApp);
+        Assert.Null(library.SourceOf(Path.Combine(_folder, "elsewhere.mp4")));
+        var screen = library.AddRecording(Path.Combine(_paths.DefaultVideosFolder, "Screen.mp4"), TimeSpan.FromSeconds(1), 640, 360, null, null, DateTime.Now)!;
+        Assert.Null(library.SourceOf(screen.FilePath!));
+    });
 
     [Fact]
     public void A_first_save_adds_an_item_with_a_bounded_thumbnail() => StaRunner.Run(() =>

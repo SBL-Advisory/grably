@@ -310,14 +310,14 @@ internal static class UiSnapshot
         var library = new LibraryService(paths, services.GetRequiredService<ILogger<LibraryService>>());
         if (withItems)
         {
-            (string Title, string App, double HoursAgo, int Width, int Height, bool Editable, bool Missing)[] samples =
+            (string Title, string App, string? AppName, double HoursAgo, int Width, int Height, bool Editable, bool Missing)[] samples =
             [
-                ("Grably_2026-11-22_15-30-05", "Code", 0.5, 1280, 800, true, false),
-                ("Checkout error", "msedge", 3, 960, 600, false, false),
-                ("Grably_2026-11-21_09-12-44", "ms-teams", 26, 1600, 900, true, false),
-                ("Quarterly chart", "EXCEL", 50, 800, 800, false, false),
-                ("Grably_2026-11-18_17-02-10", "explorer", 100, 1920, 1080, false, true),
-                ("Login form", "chrome", 150, 700, 900, false, false),
+                ("Grably_2026-11-22_15-30-05", "Code", "Visual Studio Code", 0.5, 1280, 800, true, false),
+                ("Checkout error", "msedge", "Microsoft Edge", 3, 960, 600, false, false),
+                ("Grably_2026-11-21_09-12-44", "ms-teams", "Microsoft Teams", 26, 1600, 900, true, false),
+                ("Quarterly chart", "EXCEL", "Microsoft Excel", 50, 800, 800, false, false),
+                ("Grably_2026-11-18_17-02-10", "explorer", null, 100, 1920, 1080, false, true),
+                ("Login form", "chrome", "Google Chrome", 150, 700, 900, false, false),
             ];
             Directory.CreateDirectory(paths.DefaultScreenshotsFolder);
             Directory.CreateDirectory(paths.ProjectsFolder);
@@ -346,6 +346,7 @@ internal static class UiSnapshot
                 {
                     ProjectPath = sample.Editable ? project : null,
                     SourceApp = sample.App,
+                    SourceAppName = sample.AppName,
                     CreatedUtc = DateTime.UtcNow.AddHours(-sample.HoursAgo),
                 });
                 if (sample.Missing && !showcase)
@@ -366,14 +367,46 @@ internal static class UiSnapshot
                     var file = Path.Combine(paths.DefaultVideosFolder, title + (kind == LibraryItemKind.Gif ? ".gif" : ".mp4"));
                     File.WriteAllBytes(file, []);
                     var frame = SyntheticDesktop(new PixelRect(0, 0, 1280, 720), new PixelRect(200, 120, 880, 480)).ToBitmapSource();
-                    library.AddRecording(file, TimeSpan.FromSeconds(seconds), 1280, 720, frame, "chrome", title, DateTime.Now.AddHours(-hoursAgo), kind);
+                    library.AddRecording(file, TimeSpan.FromSeconds(seconds), 1280, 720, frame, new CaptureSource(title, "chrome", "Google Chrome"), DateTime.Now.AddHours(-hoursAgo), kind);
                 }
             }
         }
 
-        var viewModel = ActivatorUtilities.CreateInstance<LibraryViewModel>(services, library);
+        // Drawn icons in the sample folder, never the ones saved for this user's apps; one app has none yet.
+        var apps = new AppSources(paths, services.GetRequiredService<ILogger<AppSources>>());
+        if (withItems)
+        {
+            Directory.CreateDirectory(paths.AppIconsFolder);
+            foreach (var (process, color) in new[] { ("Code", "#2F80ED"), ("msedge", "#13A891"), ("ms-teams", "#6264A7"), ("EXCEL", "#1D7044"), ("chrome", "#E8A317") })
+            {
+                SampleIcon(process, (Color)ColorConverter.ConvertFromString(color), apps.IconPath(process));
+            }
+        }
+
+        var viewModel = ActivatorUtilities.CreateInstance<LibraryViewModel>(services, library, apps);
         viewModel.ShowForSnapshot(view, size, app);
         return ActivatorUtilities.CreateInstance<LibraryWindow>(services, viewModel);
+    }
+
+    /// <summary>A stand-in app icon: the app's first letter on a rounded square of its colour.</summary>
+    private static void SampleIcon(string app, Color color, string path)
+    {
+        var visual = new DrawingVisual();
+        using (var context = visual.RenderOpen())
+        {
+            context.DrawRoundedRectangle(new SolidColorBrush(color), null, new Rect(1, 1, 30, 30), 7, 7);
+            var letter = new FormattedText(
+                app[..1].ToUpperInvariant(), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), 18, Brushes.White, 1);
+            context.DrawText(letter, new Point((32 - letter.Width) / 2, (32 - letter.Height) / 2));
+        }
+
+        var bitmap = new RenderTargetBitmap(AppSources.IconSize, AppSources.IconSize, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file = File.Create(path);
+        encoder.Save(file);
     }
 
     /// <summary>The Settings window; with <paramref name="conflict"/>, as it looks when PrintScreen is taken.</summary>

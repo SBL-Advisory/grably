@@ -68,8 +68,27 @@ public sealed partial class LibraryItemViewModel(LibraryItem item) : ObservableO
         _ => "Screenshot",
     };
 
-    /// <summary>The app the capture came from, or empty.</summary>
-    public string AppName => Item.SourceApp ?? string.Empty;
+    /// <summary>
+    /// The app the capture came from as people know it ("Google Chrome"), or empty. Older items without a name take
+    /// the one their app has in the sidebar (<see cref="SetApp"/>).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Details))]
+    public partial string AppName { get; private set; } = item.SourceAppName ?? item.SourceApp ?? string.Empty;
+
+    /// <summary>The app's icon, when one was saved.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAppIcon))]
+    public partial ImageSource? AppIcon { get; private set; }
+
+    public bool HasAppIcon => AppIcon is not null;
+
+    /// <summary>Names the item's app as the sidebar does, and gives it the app's icon.</summary>
+    public void SetApp(string? name, ImageSource? icon)
+    {
+        AppName = name ?? Item.SourceAppName ?? Item.SourceApp ?? string.Empty;
+        AppIcon = icon;
+    }
 
     /// <summary>"1920 × 1080", or empty when the size is not known.</summary>
     public string Dimensions => Item.Width > 0 ? $"{Item.Width} × {Item.Height}" : string.Empty;

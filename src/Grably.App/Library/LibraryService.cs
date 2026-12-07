@@ -127,6 +127,7 @@ public sealed class LibraryService(AppPaths paths, ILogger<LibraryService> logge
             ThumbnailPath = WriteThumbnail(image),
             Title = Path.GetFileNameWithoutExtension(filePath),
             SourceApp = capture.Source.ProcessName,
+            SourceAppName = capture.Source.AppName,
             SourceTitle = capture.Source.WindowTitle,
             CreatedUtc = capture.CapturedAt.ToUniversalTime(),
             Width = image.PixelWidth,
@@ -140,8 +141,9 @@ public sealed class LibraryService(AppPaths paths, ILogger<LibraryService> logge
     /// Records a finished screen recording or an export of one (<paramref name="kind"/> Gif for a GIF), with a
     /// thumbnail made from one of its frames.
     /// </summary>
+    /// <param name="source">The app recorded (for an export, the recording's); null for a screen or an area.</param>
     public LibraryItem? AddRecording(
-        string filePath, TimeSpan duration, int width, int height, BitmapSource? frame, string? sourceApp, string? sourceTitle, DateTime started,
+        string filePath, TimeSpan duration, int width, int height, BitmapSource? frame, CaptureSource? source, DateTime started,
         LibraryItemKind kind = LibraryItemKind.Recording) =>
         Guarded("add a video", () =>
         {
@@ -151,8 +153,9 @@ public sealed class LibraryService(AppPaths paths, ILogger<LibraryService> logge
                 FilePath = filePath,
                 ThumbnailPath = frame is null ? null : WriteThumbnail(frame),
                 Title = Path.GetFileNameWithoutExtension(filePath),
-                SourceApp = sourceApp,
-                SourceTitle = sourceTitle,
+                SourceApp = source?.ProcessName,
+                SourceAppName = source?.AppName,
+                SourceTitle = source?.WindowTitle,
                 CreatedUtc = started.ToUniversalTime(),
                 Width = width,
                 Height = height,
@@ -163,10 +166,31 @@ public sealed class LibraryService(AppPaths paths, ILogger<LibraryService> logge
         });
 
     /// <summary>
+    /// Where the capture in <paramref name="filePath"/> came from, as the library recorded it; null when it is not in
+    /// the library, has no app, or the library cannot be read. For what is made from a capture (an export, a frame).
+    /// </summary>
+    public CaptureSource? SourceOf(string filePath)
+    {
+        try
+        {
+            return Repository.FindByFile(filePath) is { SourceApp: { Length: > 0 } app } item
+                ? new CaptureSource(item.SourceTitle, app, item.SourceAppName)
+                : null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            logger.LogWarning(ex, "Could not read a library item's app");
+            ReportError(ex);
+            return null;
+        }
+    }
+
+    /// <summary>
     /// The editor saved <paramref name="filePath"/> (and its project): refresh the item's thumbnail, size and project
     /// link, or add the file as a new item when the library did not know it (first Save as of a new document).
     /// </summary>
-    public LibraryItem? RecordSave(string filePath, string projectPath, BitmapSource flattened) => Guarded("record a save", () =>
+    /// <param name="source">For a new item: the app the picture came from (a frame of a recording), if known.</param>
+    public LibraryItem? RecordSave(string filePath, string projectPath, BitmapSource flattened, CaptureSource? source = null) => Guarded("record a save", () =>
     {
         var existing = Repository.FindByFile(filePath) ?? Repository.FindByProject(projectPath);
         var thumbnail = WriteThumbnail(flattened);
@@ -196,6 +220,9 @@ public sealed class LibraryService(AppPaths paths, ILogger<LibraryService> logge
             ProjectPath = projectPath,
             ThumbnailPath = thumbnail,
             Title = Path.GetFileNameWithoutExtension(filePath),
+            SourceApp = source?.ProcessName,
+            SourceAppName = source?.AppName,
+            SourceTitle = source?.WindowTitle,
             CreatedUtc = DateTime.UtcNow,
             Width = flattened.PixelWidth,
             Height = flattened.PixelHeight,

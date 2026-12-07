@@ -1,4 +1,5 @@
 using Grably.App.Capture.Overlay;
+using Grably.App.Library;
 using Grably.App.Shell;
 using Grably.Core.Capture;
 using Grably.Core.Geometry;
@@ -18,7 +19,7 @@ public sealed record PickedArea(Grably.Core.Imaging.PixelBuffer Image, PixelRect
 /// or the foreground window), crops, and hands the result to <see cref="CaptureDelivery"/>. Runs on the UI thread.
 /// </summary>
 public sealed class ScreenshotService(
-    SettingsStore settings, CaptureDelivery delivery, GlobalHotkeyService hotkeys, UserNotifications notifications,
+    SettingsStore settings, CaptureDelivery delivery, GlobalHotkeyService hotkeys, UserNotifications notifications, AppSources apps,
     ILogger<ScreenshotService> logger)
 {
     /// <summary>True while a capture is being taken (including while the overlay is open).</summary>
@@ -145,7 +146,7 @@ public sealed class ScreenshotService(
             }
 
             var cropped = image.Crop(target.Offset(-desktop.X, -desktop.Y));
-            delivery.Deliver(new CaptureResult(cropped, target, kind, new CaptureSource(source?.Title, source?.ProcessName), capturedAt));
+            delivery.Deliver(new CaptureResult(cropped, target, kind, apps.Describe(source), capturedAt));
         }
         catch (Exception ex)
         {
