@@ -11,8 +11,23 @@ internal static class SettingsMigrations
 {
     private static readonly Dictionary<int, Action<JsonObject>> Steps = new()
     {
-        // [1] = json => { ... upgrade a version 1 document to version 2 ... },
+        // Version 2 added signing in to YouTube as the default way to go live. A file that streams elsewhere (Twitch,
+        // a custom server) keeps going live with its stream key.
+        [1] = json =>
+        {
+            if (Child(json, "streaming") is JsonObject streaming
+                && Child(streaming, "server") is JsonValue server && server.TryGetValue<string>(out var address)
+                && !string.IsNullOrWhiteSpace(address)
+                && !string.Equals(address.Trim().TrimEnd('/'), StreamingSettings.YouTubeServer, StringComparison.OrdinalIgnoreCase))
+            {
+                streaming["method"] = "streamKey";
+            }
+        },
     };
+
+    /// <summary>A property by name, ignoring case (hand-edited files may use any).</summary>
+    private static JsonNode? Child(JsonObject json, string name) =>
+        json.FirstOrDefault(p => string.Equals(p.Key, name, StringComparison.OrdinalIgnoreCase)).Value;
 
     /// <summary>Applies every step from <paramref name="fromVersion"/> up to the current version.</summary>
     public static void Apply(JsonObject json, int fromVersion)

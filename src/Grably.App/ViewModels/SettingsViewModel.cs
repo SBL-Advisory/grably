@@ -36,6 +36,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private readonly SettingsStore _store;
     private readonly Recording.StreamKeyStore _streamKeys;
+    private readonly Recording.YouTubeAccount _youTube;
     private readonly HotkeyController _hotkeys;
     private readonly ThemeController _theme;
     private readonly AppPaths _paths;
@@ -46,10 +47,12 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public SettingsViewModel(
         SettingsStore store, HotkeyController hotkeys, ThemeController theme, AppPaths paths, StartupRegistration startup,
-        Recording.StreamKeyStore streamKeys, ILogger<SettingsViewModel> logger)
+        Recording.StreamKeyStore streamKeys, Recording.YouTubeAccount youTube, ILogger<SettingsViewModel> logger)
     {
         _store = store;
         _streamKeys = streamKeys;
+        _youTube = youTube;
+        youTube.Changed += OnYouTubeChanged;
         HasStreamKey = streamKeys.HasKey;
         _hotkeys = hotkeys;
         _theme = theme;
@@ -120,6 +123,82 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public IReadOnlyList<Option<Core.Recording.StreamQuality>> StreamQualities { get; } =
         Enum.GetValues<Core.Recording.StreamQuality>().Select(q => new Option<Core.Recording.StreamQuality>(q, Core.Recording.StreamQualities.Describe(q))).ToList();
+
+    /// <summary>This build can sign in to YouTube, so the way to go live can be chosen.</summary>
+    public bool IsYouTubeAvailable => _youTube.IsAvailable;
+
+    public IReadOnlyList<Option<StreamingMethod>> StreamingMethods { get; } =
+    [
+        new(StreamingMethod.YouTubeAccount, "Sign in to YouTube"),
+        new(StreamingMethod.StreamKey, "Stream key (YouTube, Twitch or any RTMP server)"),
+    ];
+
+    public IReadOnlyList<Option<Core.YouTube.BroadcastPrivacy>> Privacies { get; } =
+    [
+        new(Core.YouTube.BroadcastPrivacy.Public, "Public"),
+        new(Core.YouTube.BroadcastPrivacy.Unlisted, "Unlisted (anyone with the link)"),
+        new(Core.YouTube.BroadcastPrivacy.Private, "Private (only you)"),
+    ];
+
+    public StreamingMethod StreamingMethod
+    {
+        get => Draft.Streaming.Method;
+        set
+        {
+            Draft.Streaming.Method = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(UsesYouTube));
+            OnPropertyChanged(nameof(UsesStreamKey));
+        }
+    }
+
+    /// <summary>Going live signs in to YouTube (the YouTube cards show).</summary>
+    public bool UsesYouTube => _youTube.IsAvailable && Draft.Streaming.Method == StreamingMethod.YouTubeAccount;
+
+    /// <summary>Going live uses a stream key (the key and server cards show).</summary>
+    public bool UsesStreamKey => !UsesYouTube;
+
+    public bool IsYouTubeSignedIn => _youTube.IsSignedIn;
+
+    public bool CanSignInToYouTube => !_youTube.IsSignedIn;
+
+    public string YouTubeStatus => _youTube.IsSigningIn ? "Finish signing in in your browser."
+        : _youTube.IsSignedIn ? $"Signed in as {_youTube.ChannelTitle}. Grably creates each broadcast on this channel."
+        : "Sign in with Google and choose the channel. Grably then sets up each broadcast for you, with no stream key to copy.";
+
+    /// <summary>Opens Google's sign-in in the browser (takes effect at once, like removing a key).</summary>
+    public async Task SignInToYouTubeAsync()
+    {
+        ErrorMessage = null;
+        try
+        {
+            await _youTube.SignInAsync();
+        }
+        catch (Core.YouTube.YouTubeException ex)
+        {
+            if (!_youTube.IsSigningIn)
+            {
+                ErrorMessage = ex.Message;
+            }
+        }
+    }
+
+    /// <summary>Signs out at once and tells Google to forget Grably's access.</summary>
+    public Task SignOutOfYouTubeAsync()
+    {
+        ErrorMessage = null;
+        return _youTube.SignOutAsync();
+    }
+
+    /// <summary>Stops following the YouTube account (the window closed).</summary>
+    public void Detach() => _youTube.Changed -= OnYouTubeChanged;
+
+    private void OnYouTubeChanged(object? sender, EventArgs e) => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+    {
+        OnPropertyChanged(nameof(IsYouTubeSignedIn));
+        OnPropertyChanged(nameof(CanSignInToYouTube));
+        OnPropertyChanged(nameof(YouTubeStatus));
+    });
 
     /// <summary>A stream key is saved (encrypted; the window never shows it).</summary>
     [ObservableProperty]
@@ -209,7 +288,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         Draft.Streaming.Server = Draft.Streaming.Server?.Trim() ?? string.Empty;
         var newKey = string.IsNullOrWhiteSpace(PendingStreamKey) ? null : PendingStreamKey.Trim();
-        if (Core.Recording.StreamTarget.Problem(Draft.Streaming.Server, newKey ?? "placeholder-key") is { } streamProblem)
+        if (UsesStreamKey && Core.Recording.StreamTarget.Problem(Draft.Streaming.Server, newKey ?? "placeholder-key") is { } streamProblem)
         {
             ErrorMessage = $"Live streaming: {streamProblem}";
             return false;

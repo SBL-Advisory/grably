@@ -236,7 +236,52 @@
 
                 <!-- Live streaming -->
                 <TextBlock Style="{StaticResource Section}" Text="Live streaming" />
-                <ui:CardControl Icon="{ui:SymbolIcon Key24}">
+                <ui:CardControl Icon="{ui:SymbolIcon Live24}" Visibility="{Binding IsYouTubeAvailable, Converter={StaticResource Visible}}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="How to go live" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                       Text="Signing in lets Grably create each YouTube broadcast for you. A stream key works with any service." />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ComboBox Style="{StaticResource Choice}" ItemsSource="{Binding StreamingMethods}" SelectedValue="{Binding StreamingMethod}" AutomationProperties.Name="How to go live" />
+                </ui:CardControl>
+                <ui:CardControl Icon="{ui:SymbolIcon PersonCircle24}" Visibility="{Binding UsesYouTube, Converter={StaticResource Visible}}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="YouTube account" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                       Text="{Binding YouTubeStatus}" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:Button Content="Sign in" Icon="{ui:SymbolIcon PersonArrowRight24}" Appearance="Primary" Click="YouTubeSignIn_Click"
+                                   Visibility="{Binding CanSignInToYouTube, Converter={StaticResource Visible}}" />
+                        <ui:Button Content="Sign out" Icon="{ui:SymbolIcon SignOut24}" Click="YouTubeSignOut_Click"
+                                   Visibility="{Binding IsYouTubeSignedIn, Converter={StaticResource Visible}}" />
+                    </StackPanel>
+                </ui:CardControl>
+                <ui:CardControl Icon="{ui:SymbolIcon Eye24}" Visibility="{Binding UsesYouTube, Converter={StaticResource Visible}}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Who can watch" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                       Text="For new broadcasts. The bar before going live can change it each time." />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ComboBox Style="{StaticResource Choice}" ItemsSource="{Binding Privacies}" SelectedValue="{Binding Draft.Streaming.Privacy}" AutomationProperties.Name="Who can watch" />
+                </ui:CardControl>
+                <ui:CardControl Icon="{ui:SymbolIcon PeopleTeam24}" Visibility="{Binding UsesYouTube, Converter={StaticResource Visible}}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Made for kids" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                       Text="YouTube asks this of every broadcast. Streams made for kids have chat and some features turned off." />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:ToggleSwitch IsChecked="{Binding Draft.Streaming.MadeForKids}" />
+                </ui:CardControl>
+                <ui:CardControl Icon="{ui:SymbolIcon Key24}" Visibility="{Binding UsesStreamKey, Converter={StaticResource Visible}}">
                     <ui:CardControl.Header>
                         <StackPanel>
                             <TextBlock Text="Stream key" />
@@ -254,7 +299,7 @@
                                    Visibility="{Binding HasStreamKey, Converter={StaticResource Visible}}" />
                     </StackPanel>
                 </ui:CardControl>
-                <ui:CardControl Icon="{ui:SymbolIcon Server24}">
+                <ui:CardControl Icon="{ui:SymbolIcon Server24}" Visibility="{Binding UsesStreamKey, Converter={StaticResource Visible}}">
                     <ui:CardControl.Header>
                         <StackPanel>
                             <TextBlock Text="Server" />

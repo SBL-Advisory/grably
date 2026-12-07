@@ -55,7 +55,7 @@ public sealed class SettingsStoreTests : IDisposable
 
         var json = File.ReadAllText(SettingsPath);
 
-        Assert.Contains("\"schemaVersion\": 1", json, StringComparison.Ordinal);
+        Assert.Contains($"\"schemaVersion\": {AppSettings.CurrentSchemaVersion}", json, StringComparison.Ordinal);
         Assert.Contains("\"captureRegion\": \"PrintScreen\"", json, StringComparison.Ordinal);
         Assert.Contains("\"afterCapture\": \"openEditor\"", json, StringComparison.Ordinal);
     }

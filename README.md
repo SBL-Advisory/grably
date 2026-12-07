@@ -9,7 +9,7 @@ Free, open-source screenshots, annotations and screen recordings for Windows 11.
 - **Capture:** a region, a window, the whole screen, or a scrolling page. Copy the text in any part of the screen.
 - **Annotate:** arrows, shapes, text, numbered steps, highlights, blur and pixelate. Annotations stay editable in the library.
 - **Record:** the screen with the PC's sound and your microphone, the webcam in a bubble, the pointer, clicks and shortcuts.
-- **Go live:** stream the screen, sound and camera to your YouTube channel with your stream key, and keep a recording of it too.
+- **Go live:** sign in to YouTube once and pick your channel; Grably creates each broadcast with your title and privacy, and shows LIVE when YouTube does. Or stream to any RTMP service with a stream key. Keep a recording of it too.
 - **Trim and share:** cut a recording down and export it as MP4 or GIF.
 
 <p align="center">
@@ -53,6 +53,10 @@ Recording and exporting need ffmpeg in `src/Grably.App/ffmpeg` (git ignores it).
 
 - `powershell -File build/pack.ps1` makes the installer and update packages in `artifacts/releases` with [Velopack](https://velopack.io).
 - Pushing a tag `v<version>` that matches `<Version>` in `Directory.Build.props` runs `.github/workflows/release.yml`. It builds ffmpeg, tests, packs, and publishes a GitHub release with the FFmpeg source attached.
+
+## Privacy and terms
+
+What you capture stays on your PC, and Grably collects no analytics. What it does with a YouTube sign-in is in the [privacy policy](https://sbladvisory.com/work/grably/privacy); see also the [terms of use](https://sbladvisory.com/work/grably/terms).
 
 ## License
 

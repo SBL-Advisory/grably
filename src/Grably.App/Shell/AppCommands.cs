@@ -101,11 +101,25 @@ public sealed class AppCommands(
 
     public void PauseRecording() => services.GetRequiredService<Recording.RecordingController>().TogglePause();
 
-    /// <summary>Go live, or end the stream when live. Without a saved stream key, Settings opens to ask for one.</summary>
+    /// <summary>
+    /// Go live, or end the stream when live. With a YouTube account and no sign-in yet, Google's sign-in opens in the
+    /// browser and Grably goes on to the pre-live bar once it is done. With a stream key and none saved, Settings
+    /// opens to ask for one.
+    /// </summary>
     public void GoLive()
     {
         var recording = services.GetRequiredService<Recording.RecordingController>();
-        if (recording.State == Recording.RecordingState.Idle)
+        var youTube = services.GetRequiredService<Recording.YouTubeAccount>();
+        if (recording.State == Recording.RecordingState.Idle
+            && youTube.IsChosen(services.GetRequiredService<Core.Settings.SettingsStore>().Current.Streaming))
+        {
+            if (!youTube.IsSignedIn)
+            {
+                _ = SignInThenGoLiveAsync(youTube, recording);
+                return;
+            }
+        }
+        else if (recording.State == Recording.RecordingState.Idle)
         {
             // Load, not HasKey: a key file Windows can no longer decrypt (a profile reset) must be entered again too.
             var key = services.GetRequiredService<Recording.StreamKeyStore>().Load();
@@ -121,6 +135,33 @@ public sealed class AppCommands(
         }
 
         _ = recording.ToggleAsync(live: true);
+    }
+
+    /// <summary>Opens Google's sign-in in the browser; once signed in, goes on to pick the area and go live.</summary>
+    private async Task SignInThenGoLiveAsync(Recording.YouTubeAccount youTube, Recording.RecordingController recording)
+    {
+        var notifications = services.GetRequiredService<UserNotifications>();
+        notifications.Show("To go live, sign in to YouTube in your browser and choose your channel.");
+        try
+        {
+            var channel = await youTube.SignInAsync();
+            notifications.Show($"Signed in to YouTube as {channel.Title}.");
+        }
+        catch (Core.YouTube.YouTubeException ex)
+        {
+            logger.LogInformation("Going live stopped at the YouTube sign-in ({Problem})", ex.Problem);
+            if (!youTube.IsSigningIn)
+            {
+                notifications.Show(ex.Message); // not when a newer sign-in replaced this one: that one reports
+            }
+
+            return;
+        }
+
+        if (recording.State == Recording.RecordingState.Idle)
+        {
+            await recording.ToggleAsync(live: true);
+        }
     }
 
     public void OpenSettings()

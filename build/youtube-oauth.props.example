@@ -1,0 +1,8 @@
+<!-- Copy to build/youtube-oauth.props (git ignores it) and fill in the "Desktop app" OAuth client from Google Cloud,
+     so this PC's builds can sign in to YouTube. See docs/YOUTUBE-SETUP.md. Never commit the filled-in file. -->
+<Project>
+  <PropertyGroup>
+    <GrablyYouTubeClientId>PASTE-THE-CLIENT-ID-HERE</GrablyYouTubeClientId>
+    <GrablyYouTubeClientSecret>PASTE-THE-CLIENT-SECRET-HERE</GrablyYouTubeClientSecret>
+  </PropertyGroup>
+</Project>

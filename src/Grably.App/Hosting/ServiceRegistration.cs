@@ -45,6 +45,8 @@ internal static class ServiceRegistration
         services.AddSingleton<ScrollingCaptureService>();
         services.AddSingleton<Recording.RecordingController>();
         services.AddSingleton<Recording.StreamKeyStore>();
+        services.AddSingleton<Recording.YouTubeTokenStore>();
+        services.AddSingleton<Recording.YouTubeAccount>();
         services.AddSingleton<Trim.TrimService>();
 
         // Windows and view models

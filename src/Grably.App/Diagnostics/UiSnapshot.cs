@@ -32,11 +32,11 @@ namespace Grably.App.Diagnostics;
 internal static class UiSnapshot
 {
     private const string Known =
-        "Library, LibraryShowcase, LibraryEmpty, Settings, SettingsConflict, Editor, Trim, PreRecord, PreRecordUnavailable, PreLive, RecordingBar, "
-        + "LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust";
+        "Library, LibraryShowcase, LibraryEmpty, Settings, SettingsConflict, SettingsYouTube, Editor, Trim, PreRecord, PreRecordUnavailable, "
+        + "PreLive, PreLiveYouTube, RecordingBar, LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust";
 
     /// <summary>Tall enough for the whole Settings page in one image.</summary>
-    private const double SettingsHeight = 3150;
+    private const double SettingsHeight = 3450;
 
     /// <summary>Where recording windows are placed for snapshots: far off every screen.</summary>
     private static readonly PixelRect OffScreen = new(-30000, -30000, 1280, 720);
@@ -58,9 +58,12 @@ internal static class UiSnapshot
     }
 
     /// <summary>The pre-record bar; with <paramref name="failures"/>, as it looks when the microphone and camera failed.</summary>
-    private static Window SamplePreRecord(bool failures, bool live = false)
+    /// <param name="youTube">Going live with a YouTube account: the channel, title and privacy row.</param>
+    private static Window SamplePreRecord(bool failures, bool live = false, bool youTube = false)
     {
-        var bar = new Recording.PreRecordWindow(OffScreen, OffScreen, new Recording.PreRecordChoice(true, true, 30, Camera: failures), live: live);
+        var bar = new Recording.PreRecordWindow(
+            OffScreen, OffScreen, new Recording.PreRecordChoice(true, true, 30, Camera: failures), live: live,
+            youTube: youTube ? new Recording.YouTubeLiveDefaults("Grably Studio", "Building a release, live", Core.YouTube.BroadcastPrivacy.Unlisted) : null);
         if (failures)
         {
             bar.ShowFailuresForSnapshot();
@@ -82,9 +85,11 @@ internal static class UiSnapshot
                 "libraryempty" => RenderWindow(SampleLibrary(services, scratch, withItems: false)),
                 "settings" => RenderWindow(SampleSettings(services, conflict: false), height: SettingsHeight),
                 "settingsconflict" => RenderWindow(SampleSettings(services, conflict: true), height: SettingsHeight),
+                "settingsyoutube" => RenderWindow(SampleSettings(services, conflict: false, youTube: true), height: SettingsHeight),
                 "prerecord" => RenderWindow(SamplePreRecord(failures: false)),
                 "prerecordunavailable" => RenderWindow(SamplePreRecord(failures: true)),
                 "prelive" => RenderWindow(SamplePreRecord(failures: false, live: true)),
+                "preliveyoutube" => RenderWindow(SamplePreRecord(failures: false, live: true, youTube: true)),
                 "recordingbar" => RenderWindow(SampleControlBar()),
                 "livebar" => RenderWindow(SampleLiveBar(reconnecting: false)),
                 "livebarreconnecting" => RenderWindow(SampleLiveBar(reconnecting: true)),
@@ -361,9 +366,20 @@ internal static class UiSnapshot
     }
 
     /// <summary>The Settings window; with <paramref name="conflict"/>, as it looks when PrintScreen is taken.</summary>
-    private static SettingsWindow SampleSettings(IServiceProvider services, bool conflict)
+    /// <param name="youTube">Going live by signing in to YouTube, signed in (whether or not this build can sign in).</param>
+    private static SettingsWindow SampleSettings(IServiceProvider services, bool conflict, bool youTube = false)
     {
+        if (youTube)
+        {
+            services.GetRequiredService<Recording.YouTubeAccount>().ShowSignedInForSnapshot("Grably Studio");
+        }
+
         var window = services.GetRequiredService<SettingsWindow>();
+        if (youTube)
+        {
+            ((SettingsViewModel)window.DataContext).StreamingMethod = Core.Settings.StreamingMethod.YouTubeAccount;
+        }
+
         if (conflict)
         {
             var viewModel = (SettingsViewModel)window.DataContext;

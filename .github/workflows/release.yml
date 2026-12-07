@@ -67,8 +67,13 @@ jobs:
       - name: Restore
         run: dotnet restore Grably.slnx && dotnet tool restore
 
+      # The Google OAuth client for YouTube sign-in (docs/YOUTUBE-SETUP.md). Without these secrets the release still
+      # builds, offering only the stream key.
       - name: Build
         run: dotnet build Grably.slnx --configuration Release --no-restore -warnaserror
+        env:
+          GrablyYouTubeClientId: ${{ secrets.GRABLY_YOUTUBE_CLIENT_ID }}
+          GrablyYouTubeClientSecret: ${{ secrets.GRABLY_YOUTUBE_CLIENT_SECRET }}
 
       - name: Test
         run: dotnet test --solution Grably.slnx --configuration Release --no-build --filter-not-trait "Category=Desktop"
@@ -94,6 +99,9 @@ jobs:
 
       - name: Pack
         run: ./build/pack.ps1 -Version $env:VERSION -Output artifacts/releases
+        env:
+          GrablyYouTubeClientId: ${{ secrets.GRABLY_YOUTUBE_CLIENT_ID }}
+          GrablyYouTubeClientSecret: ${{ secrets.GRABLY_YOUTUBE_CLIENT_SECRET }}
 
       # Uploaded as a draft first: the release only goes public once the FFmpeg source is attached to it (LGPL).
       # --merge and --clobber let a re-run finish a release whose earlier run stopped half way.
