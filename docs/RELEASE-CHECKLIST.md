@@ -112,6 +112,10 @@ These scripts click and type, so nobody may use the PC while they run. See [test
   - the Library, Settings, the editor and the trim editor at 100 % and 150 % scaling, in light, dark and Windows' high contrast themes
   - the Library's sort and tile size popup opens and closes cleanly, and Sort by works inside it; Ctrl+K and Ctrl+F go to the search, Esc clears it
   - the dock's scrolling capture and Copy text hide the Library before they start
+- [ ] **Capture quick wins** (#62):
+  - "Capture after a delay" from the tray and the dock: the countdown shows on the monitor under the pointer, Esc cancels it, an open menu is still open in the capture
+  - "Repeat last area" takes the same pixels again with no overlay; after unplugging a monitor it asks for a new area
+  - a fixed size near each screen edge stays whole; the saved PNG is exactly that size at 100 % and 150 % scaling
   - the recording bars, the scrolling capture panel and the corner preview have rounded corners with no dark square behind them, and stay out of recordings (`grably-dev exclusion-test`)
 - [ ] **Streaming real screen content** (#36): the bitrate stays near the quality's rate with a busy screen (a video playing). The test pattern is too simple to fill it: about 25 kb/s of the 3000 asked for.
 

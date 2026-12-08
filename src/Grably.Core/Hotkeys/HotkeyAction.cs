@@ -15,4 +15,10 @@ public enum HotkeyAction
 
     /// <summary>Pick an area and stream it live (to YouTube by default).</summary>
     GoLive,
+
+    /// <summary>Capture the area picked last time again, without the overlay.</summary>
+    RepeatLastArea,
+
+    /// <summary>Capture an area of the user's own fixed size, carried by the pointer.</summary>
+    CaptureFixedSize,
 }

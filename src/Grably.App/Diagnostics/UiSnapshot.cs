@@ -33,7 +33,7 @@ internal static class UiSnapshot
 {
     private const string Known =
         "Library, LibraryShowcase, LibraryList, LibrarySmall, LibraryLarge, LibraryFiltered, LibraryEmpty, Settings, SettingsConflict, SettingsYouTube, Editor, Trim, PreRecord, PreRecordUnavailable, "
-        + "PreLive, PreLiveYouTube, RecordingBar, LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust";
+        + "PreLive, PreLiveYouTube, RecordingBar, LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust, OverlayFixedSize";
 
     /// <summary>Tall enough for the whole Settings page in one image.</summary>
     private const double SettingsHeight = 3450;
@@ -100,6 +100,7 @@ internal static class UiSnapshot
                 "overlayhover" => RenderOverlay(OverlayScenario.Hover),
                 "overlaydrag" => RenderOverlay(OverlayScenario.Drag),
                 "overlayadjust" => RenderOverlay(OverlayScenario.Adjust),
+                "overlayfixedsize" => RenderOverlay(OverlayScenario.FixedSize),
                 "editor" => RenderWindow(SampleEditor(services)),
                 "trim" => RenderWindow(SampleTrim(services, scratch, logger)),
                 _ => throw new ArgumentException($"Unknown window '{request.Window}'. Known: {Known}."),
@@ -180,6 +181,7 @@ internal static class UiSnapshot
         Hover,
         Drag,
         Adjust,
+        FixedSize,
     }
 
     /// <summary>The overlay over a synthetic 1280x800 desktop with one fake window, in a scripted state.</summary>
@@ -189,12 +191,19 @@ internal static class UiSnapshot
         var monitor = new MonitorInfo(0, "Synthetic", desktop, desktop with { Height = 752 }, 96, true);
         var window = new WindowInfo(1, "Sample window", 1, "sample", "SampleClass", new PixelRect(160, 120, 640, 420));
         var image = SyntheticDesktop(desktop, window.Bounds);
-        var selection = new RegionSelection(desktop, [monitor], [window], adjustBeforeCapture: scenario == OverlayScenario.Adjust);
+        var selection = new RegionSelection(desktop, [monitor], [window], adjustBeforeCapture: scenario == OverlayScenario.Adjust)
+        {
+            FixedSize = scenario == OverlayScenario.FixedSize ? new PixelSize(480, 270) : null,
+            Hint = scenario == OverlayScenario.FixedSize ? "Move the 480 × 270 area and click to capture. Esc cancels." : "Click a window or drag to select an area. Esc cancels.",
+        };
 
         switch (scenario)
         {
             case OverlayScenario.Hover:
                 selection.MovePointer(new PixelPoint(420, 300));
+                break;
+            case OverlayScenario.FixedSize:
+                selection.MovePointer(new PixelPoint(1150, 420)); // near the right edge: the area stays on screen
                 break;
             case OverlayScenario.Drag:
                 selection.MovePointer(new PixelPoint(520, 260));

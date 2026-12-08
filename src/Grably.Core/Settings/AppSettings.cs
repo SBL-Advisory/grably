@@ -30,6 +30,9 @@ public sealed class AppSettings
     /// <summary>How the Library window shows items; changed in the Library itself, not in the settings window.</summary>
     public LibrarySettings Library { get; set; } = new();
 
+    /// <summary>What captures remember between uses (the last area); kept by Grably, never by the settings window.</summary>
+    public CaptureStateSettings Capture { get; set; } = new();
+
     public static Dictionary<HotkeyAction, HotkeyGesture> DefaultHotkeys() => new()
     {
         [HotkeyAction.CaptureRegion] = HotkeyGesture.Parse("PrintScreen"),
@@ -40,6 +43,8 @@ public sealed class AppSettings
         [HotkeyAction.ToggleRecording] = HotkeyGesture.Parse("Shift+PrintScreen"),
         [HotkeyAction.PauseRecording] = HotkeyGesture.Parse("Ctrl+Alt+P"),
         [HotkeyAction.GoLive] = HotkeyGesture.None, // not set by default: going live by accident would be public
+        [HotkeyAction.RepeatLastArea] = HotkeyGesture.None,
+        [HotkeyAction.CaptureFixedSize] = HotkeyGesture.None,
     };
 
     /// <summary>
@@ -113,6 +118,7 @@ public sealed class AppSettings
         Editor ??= new EditorSettings();
         Editor.ToolStyles ??= [];
         Library ??= new LibrarySettings();
+        Capture ??= new CaptureStateSettings();
         Hotkeys ??= [];
         foreach (var (action, gesture) in DefaultHotkeys())
         {
@@ -121,6 +127,10 @@ public sealed class AppSettings
 
         Screenshot.JpegQuality = Math.Clamp(Screenshot.JpegQuality, 10, 100);
         Screenshot.DelaySeconds = Math.Clamp(Screenshot.DelaySeconds, 0, 60);
+        if (!Grably.Core.Capture.CaptureAreas.TryParseSize(Screenshot.FixedSize, out _))
+        {
+            Screenshot.FixedSize = ScreenshotSettings.DefaultFixedSize;
+        }
         Recording.FrameRate = Recording.FrameRate is 15 or 30 or 60 ? Recording.FrameRate : 30;
     }
 }
@@ -144,6 +154,15 @@ public sealed class EditorSettings
 {
     /// <summary>The last style used with each editor tool, so the next annotation looks like the previous one.</summary>
     public Dictionary<EditorTool, AnnotationStyle> ToolStyles { get; set; } = [];
+}
+
+public sealed class CaptureStateSettings
+{
+    /// <summary>The last area picked for a screenshot, "x,y,w,h" in virtual-desktop pixels; null before the first.</summary>
+    public string? LastArea { get; set; }
+
+    /// <summary>The monitor layout <see cref="LastArea"/> was picked on (<see cref="Grably.Core.Capture.CaptureAreas.LayoutKey"/>).</summary>
+    public string? LastLayout { get; set; }
 }
 
 public sealed class LibrarySettings
@@ -194,6 +213,11 @@ public sealed class ScreenshotSettings
     public bool IncludeCursor { get; set; }
 
     public int DelaySeconds { get; set; }
+
+    public const string DefaultFixedSize = "800x600";
+
+    /// <summary>The user's own size for fixed-size captures ("800x600"), offered after the built-in sizes.</summary>
+    public string FixedSize { get; set; } = DefaultFixedSize;
 
     /// <summary>
     /// After dragging a region, keep it adjustable (handles, arrow keys) until Enter or a double-click,

@@ -122,6 +122,16 @@
                 <ui:CardControl Header="Wait before capturing" Icon="{ui:SymbolIcon Timer24}">
                     <ComboBox Style="{StaticResource Choice}" ItemsSource="{Binding Delays}" SelectedValue="{Binding Draft.Screenshot.DelaySeconds}" />
                 </ui:CardControl>
+                <ui:CardControl Icon="{ui:SymbolIcon ResizeLarge24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Your fixed capture size" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Width x height in pixels, such as 800x600. The tray menu and its own hotkey capture this size; 1280x720 and 1920x1080 are always offered." TextWrapping="Wrap" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:TextBox x:Name="FixedSizeBox" Width="140" AutomationProperties.Name="Fixed capture size"
+                                Text="{Binding Draft.Screenshot.FixedSize, UpdateSourceTrigger=PropertyChanged}" />
+                </ui:CardControl>
 
                 <!-- Files -->
                 <TextBlock Style="{StaticResource Section}" Text="Files" />

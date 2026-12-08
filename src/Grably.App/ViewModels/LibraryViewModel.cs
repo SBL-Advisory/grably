@@ -703,6 +703,20 @@ public sealed partial class LibraryViewModel : ObservableObject
     [RelayCommand]
     private void GoLive() => _commands.GoLive();
 
+    /// <summary>The dock's "More captures": count down, then pick an area.</summary>
+    public Task CaptureAfterAsync(int seconds) => _commands.CaptureFromLibraryAsync(delaySeconds: seconds);
+
+    public Task RepeatLastAreaAsync() => _commands.CaptureFromLibraryAsync(repeatLastArea: true);
+
+    public Task CaptureFixedSizeAsync(Core.Geometry.PixelSize size) => _commands.CaptureFromLibraryAsync(fixedSize: size);
+
+    /// <summary>The fixed sizes the dock offers: the built-in ones, then the user's own.</summary>
+    public IReadOnlyList<Core.Geometry.PixelSize> FixedSizes()
+    {
+        var own = _commands.UserFixedSize();
+        return [.. Core.Capture.CaptureAreas.Presets.Where(p => p != own), own];
+    }
+
     [RelayCommand]
     private void OpenSettings() => _commands.OpenSettings();
 

@@ -93,7 +93,7 @@ public sealed class OverlaySurface : FrameworkElement
                 DrawHandles(dc, area, s);
             }
 
-            if (_selection.HasSelection)
+            if (_selection.HasSelection || _selection.FixedSize is not null)
             {
                 DrawSizeLabel(dc, area, s);
             }

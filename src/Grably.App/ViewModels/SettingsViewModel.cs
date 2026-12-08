@@ -29,6 +29,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         (HotkeyAction.ToggleRecording, "Start or stop recording"),
         (HotkeyAction.PauseRecording, "Pause or resume recording"),
         (HotkeyAction.GoLive, "Go live on YouTube"),
+        (HotkeyAction.RepeatLastArea, "Capture the last area again"),
+        (HotkeyAction.CaptureFixedSize, "Capture your fixed size"),
     ];
 
     /// <summary>YouTube's help page on streaming with an encoder, which shows where the stream key is.</summary>
@@ -285,6 +287,14 @@ public sealed partial class SettingsViewModel : ObservableObject
             ErrorMessage = $"{duplicate} is used for more than one action. Give each action its own keys.";
             return false;
         }
+
+        if (!Core.Capture.CaptureAreas.TryParseSize(Draft.Screenshot.FixedSize, out var fixedSize))
+        {
+            ErrorMessage = $"Write the fixed capture size as width x height in pixels, such as 800x600 (at most {Core.Capture.CaptureAreas.MaxSide} each).";
+            return false;
+        }
+
+        Draft.Screenshot.FixedSize = fixedSize.ToString(); // "800 X 600" is kept as "800x600"
 
         Draft.Streaming.Server = Draft.Streaming.Server?.Trim() ?? string.Empty;
         var newKey = string.IsNullOrWhiteSpace(PendingStreamKey) ? null : PendingStreamKey.Trim();

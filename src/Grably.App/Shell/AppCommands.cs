@@ -2,6 +2,7 @@ using System.Windows;
 using Grably.App.Capture;
 using Grably.App.Views;
 using Grably.Core.Capture;
+using Grably.Core.Geometry;
 using Grably.Core.Hotkeys;
 using Grably.Platform.Capture;
 using Microsoft.Extensions.DependencyInjection;
@@ -46,6 +47,12 @@ public sealed class AppCommands(
             case HotkeyAction.GoLive:
                 GoLive();
                 break;
+            case HotkeyAction.RepeatLastArea:
+                RepeatLastArea();
+                break;
+            case HotkeyAction.CaptureFixedSize:
+                CaptureFixedSize();
+                break;
             default:
                 logger.LogWarning("No command for hotkey action {Action}", action);
                 break;
@@ -53,6 +60,25 @@ public sealed class AppCommands(
     }
 
     public void CaptureRegion() => _ = screenshots.CaptureAsync(CaptureKind.Region);
+
+    /// <summary>Takes the area picked last time again (or asks for one when there is none).</summary>
+    public void RepeatLastArea() => _ = screenshots.CaptureAsync(CaptureKind.Region, repeatLastArea: true);
+
+    /// <summary>The pointer carries an area of <paramref name="size"/>, or of the user's own size from Settings.</summary>
+    public void CaptureFixedSize(PixelSize? size = null) => _ = screenshots.CaptureAsync(CaptureKind.Region, fixedSize: size ?? UserFixedSize());
+
+    /// <summary>"Capture in 3 s": counts down, then lets the user pick an area (menus opened meanwhile stay open).</summary>
+    public void CaptureRegionAfter(int seconds) => _ = screenshots.CaptureAsync(CaptureKind.Region, delaySeconds: seconds);
+
+    /// <summary>The fixed size chosen in Settings.</summary>
+    public PixelSize UserFixedSize() =>
+        CaptureAreas.TryParseSize(services.GetRequiredService<Core.Settings.SettingsStore>().Current.Screenshot.FixedSize, out var size)
+            ? size
+            : CaptureAreas.Presets[0];
+
+    /// <summary>The Library dock's other captures (delay, repeat, fixed size): like <see cref="CaptureFromLibraryAsync"/>.</summary>
+    public Task CaptureFromLibraryAsync(int? delaySeconds = null, PixelSize? fixedSize = null, bool repeatLastArea = false) =>
+        WithLibraryHiddenAsync(() => screenshots.CaptureAsync(CaptureKind.Region, delaySeconds: delaySeconds, fixedSize: fixedSize, repeatLastArea: repeatLastArea));
 
     /// <summary>
     /// The Library's own Capture button: hide the Library first so it is not in the screenshot, and bring it back

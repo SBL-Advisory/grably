@@ -77,7 +77,18 @@ public sealed class RegionSelection
     /// <summary>The window under the pointer while pointing; the highlight shown before anything is selected.</summary>
     public WindowInfo? HoverWindow { get; private set; }
 
-    public PixelRect? HoverBounds => HoverWindow is null ? null : NonEmpty(WindowHitTest.VisibleBounds(HoverWindow, Desktop));
+    /// <summary>
+    /// What a click would take now: the fixed-size area around the pointer, or the visible part of the hovered window.
+    /// </summary>
+    public PixelRect? HoverBounds => FixedSize is { } size
+        ? NonEmpty(CaptureAreas.FixedAt(size, Pointer, Desktop))
+        : HoverWindow is null ? null : NonEmpty(WindowHitTest.VisibleBounds(HoverWindow, Desktop));
+
+    /// <summary>
+    /// When set, the pointer carries an area of this size (centred on it, kept on the desktop) and a click takes it;
+    /// dragging does not draw a new area.
+    /// </summary>
+    public PixelSize? FixedSize { get; init; }
 
     /// <summary>The area being dragged or adjusted.</summary>
     public PixelRect? Selection { get; private set; }
@@ -109,9 +120,9 @@ public sealed class RegionSelection
         switch (Phase)
         {
             case SelectionPhase.Pointing:
-                HoverWindow = WindowHitTest.WindowAt(_windows, Pointer);
+                HoverWindow = FixedSize is null ? WindowHitTest.WindowAt(_windows, Pointer) : null;
                 break;
-            case SelectionPhase.Pressed when Distance(_pressPoint, Pointer) >= DragThreshold:
+            case SelectionPhase.Pressed when FixedSize is null && Distance(_pressPoint, Pointer) >= DragThreshold:
                 Phase = SelectionPhase.Dragging;
                 Selection = PixelRect.FromCorners(_pressPoint, Pointer);
                 HoverWindow = null;
@@ -159,7 +170,7 @@ public sealed class RegionSelection
 
             // Pressing outside the selection starts over.
             Selection = null;
-            HoverWindow = WindowHitTest.WindowAt(_windows, Pointer);
+            HoverWindow = FixedSize is null ? WindowHitTest.WindowAt(_windows, Pointer) : null;
         }
 
         SourceWindow = null;
@@ -178,9 +189,10 @@ public sealed class RegionSelection
         switch (Phase)
         {
             case SelectionPhase.Pressed:
-                // A click: take the window under the pointer, or the whole monitor when there is none.
+                // A click: take the fixed-size area or the window under the pointer, or the whole monitor when there
+                // is none. A fixed-size area is not a window pick, even over one: its app is found from its centre.
                 var target = HoverBounds ?? MonitorAt(Pointer)?.Bounds ?? Desktop;
-                SourceWindow = HoverWindow;
+                SourceWindow = FixedSize is null ? HoverWindow : null;
                 if (AdjustBeforeCapture)
                 {
                     Selection = target;

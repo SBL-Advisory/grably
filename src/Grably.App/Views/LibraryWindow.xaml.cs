@@ -55,6 +55,33 @@ public partial class LibraryWindow : FluentWindow
         }
     }
 
+    /// <summary>The dock's "More captures" menu, built when opened so it shows the current fixed size.</summary>
+    private void MoreCaptures_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = MoreCapturesButton, Placement = PlacementMode.Top };
+        foreach (var seconds in new[] { 3, 5, 10 })
+        {
+            menu.Items.Add(MenuEntry($"Capture in {seconds} seconds", SymbolRegular.Timer24, () => _viewModel.CaptureAfterAsync(seconds)));
+        }
+
+        menu.Items.Add(new Separator());
+        menu.Items.Add(MenuEntry("Capture the last area again", SymbolRegular.ArrowRepeatAll24, _viewModel.RepeatLastAreaAsync));
+        menu.Items.Add(new Separator());
+        foreach (var size in _viewModel.FixedSizes())
+        {
+            menu.Items.Add(MenuEntry($"Capture {Core.Capture.CaptureAreas.Describe(size)}", SymbolRegular.ResizeLarge24, () => _viewModel.CaptureFixedSizeAsync(size)));
+        }
+
+        menu.IsOpen = true;
+    }
+
+    private static System.Windows.Controls.MenuItem MenuEntry(string header, SymbolRegular symbol, Func<Task> action)
+    {
+        var item = new System.Windows.Controls.MenuItem { Header = header, Icon = new SymbolIcon { Symbol = symbol } };
+        item.Click += async (_, _) => await action();
+        return item;
+    }
+
     /// <summary>
     /// What a row's content is narrower than the list by: the list's own margin is outside, but each row has a margin
     /// and padding on both sides (see the item container style).

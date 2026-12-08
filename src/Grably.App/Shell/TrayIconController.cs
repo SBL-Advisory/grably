@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using Grably.Core.Capture;
 using Grably.Core.Hotkeys;
 using Grably.Core.Settings;
 using Grably.Platform.Shell;
@@ -170,6 +171,9 @@ public sealed class TrayIconController(
         menu.Items.Add(Item("Capture full screen", SymbolRegular.Desktop24, commands.CaptureFullScreen, hotkeys, HotkeyAction.CaptureFullScreen));
         menu.Items.Add(Item("Scrolling capture", SymbolRegular.ArrowAutofitHeight24, commands.ScrollingCapture, hotkeys, HotkeyAction.ScrollingCapture));
         menu.Items.Add(Item("Capture text", SymbolRegular.ScanText24, commands.CaptureText, hotkeys, HotkeyAction.CaptureText));
+        menu.Items.Add(Item("Repeat last area", SymbolRegular.ArrowRepeatAll24, commands.RepeatLastArea, hotkeys, HotkeyAction.RepeatLastArea));
+        menu.Items.Add(FixedSizeMenu(hotkeys));
+        menu.Items.Add(DelayMenu());
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Record screen", SymbolRegular.Record24, commands.ToggleRecording, hotkeys, HotkeyAction.ToggleRecording));
         menu.Items.Add(Item("Go live on YouTube", SymbolRegular.Live24, commands.GoLive, hotkeys, HotkeyAction.GoLive));
@@ -181,6 +185,31 @@ public sealed class TrayIconController(
             : Item("Check for updates", SymbolRegular.ArrowSync24, commands.CheckForUpdates));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Exit", SymbolRegular.Dismiss24, commands.Exit));
+        return menu;
+    }
+
+    /// <summary>The built-in fixed sizes, then the user's own size from Settings (the one its hotkey takes).</summary>
+    private MenuItem FixedSizeMenu(IReadOnlyDictionary<HotkeyAction, HotkeyGesture> hotkeys)
+    {
+        var menu = new MenuItem { Header = "Capture a fixed size", Icon = new SymbolIcon { Symbol = SymbolRegular.ResizeLarge24 } };
+        var own = commands.UserFixedSize();
+        foreach (var size in CaptureAreas.Presets.Where(p => p != own))
+        {
+            menu.Items.Add(Item(CaptureAreas.Describe(size), SymbolRegular.ResizeLarge24, () => commands.CaptureFixedSize(size)));
+        }
+
+        menu.Items.Add(Item(CaptureAreas.Describe(own), SymbolRegular.ResizeLarge24, () => commands.CaptureFixedSize(own), hotkeys, HotkeyAction.CaptureFixedSize));
+        return menu;
+    }
+
+    private MenuItem DelayMenu()
+    {
+        var menu = new MenuItem { Header = "Capture after a delay", Icon = new SymbolIcon { Symbol = SymbolRegular.Timer24 } };
+        foreach (var seconds in new[] { 3, 5, 10 })
+        {
+            menu.Items.Add(Item($"In {seconds} seconds", SymbolRegular.Timer24, () => commands.CaptureRegionAfter(seconds)));
+        }
+
         return menu;
     }
 

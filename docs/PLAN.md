@@ -40,7 +40,7 @@ The 1.1 plan (the Daylight redesign and 14 features chosen on 2026-12-07) is in 
 
 - [x] D1 Daylight colours, shared styles and the Library - issue #58, PR #59
 - [x] D2 Daylight for every other window - issue #60
-- [ ] F1 Delay countdown, repeat last area, fixed sizes
+- [x] F1 Delay countdown, repeat last area, fixed sizes - issue #62
 - [ ] F2 Colour picker and ruler
 - [ ] F3 Pin to screen
 - [ ] F4 After-capture actions and file name patterns
@@ -61,6 +61,7 @@ Decisions made while building 1.1:
 - **Font:** the mock used Inter; the app keeps WPF-UI's Segoe UI, which Windows 11 renders natively and which needs no licence notice or bundled files. The look comes from the colours, shapes and spacing.
 - **Every window** (D2) uses the Daylight ground instead of Mica, and the Daylight colour sets also redefine WPF-UI's own `ApplicationBackgroundBrush`, card, stroke and text brushes, so WPF-UI controls match without restyling each one. A global implicit style for `ui:CardControl` in `App.xaml` broke its template (headers and backgrounds disappeared), so Settings keeps its card shape in its own window-level style. Each window's main action uses the orange action style (Capture, the editor's Save, the trim editor's Export, Settings' Save). The recording bars, the scrolling capture panel and the corner preview are see-through windows holding a rounded card.
 - **Library:** no day groups. Grouping would stop VirtualizingWrapPanel from virtualising the grid, so the heading names what is shown ("GIFs from Google Chrome") and how many in what order instead. Sort and tile size moved into a popup under one button; Ctrl+K or Ctrl+F goes to the search, Esc there clears it. The dock also offers scrolling capture and Copy text, which hide the Library first like Capture.
+- **Capture quick wins** (F1): the remembered area lives in a new `capture` settings section that `WithChangesFrom` never copies, like `library`, so the settings window cannot undo it. It is stored as "x,y,w,h" with a key naming every monitor's bounds, and is only repeated on the same layout and when it is still wholly on the desktop; otherwise the overlay opens with a notification saying why. A fixed size is centred on the pointer and pushed back onto the desktop at full size (cut only when larger than the desktop); dragging moves it rather than drawing a new area, and it is never a window pick, so a recording does not follow the window under it. The delay countdown shows over the work area of the monitor under the pointer and is excluded from the capture like the recording countdown. The Settings "Wait before capturing" delay applies to every screenshot hotkey; the tray and dock delays apply to region captures only.
 
 ## Implementation notes
 

@@ -86,7 +86,14 @@ public sealed class ScreenshotService(
     /// For <see cref="CaptureKind.Window"/>: the window to capture. Null means the current foreground window, which is
     /// right for hotkeys but not for the tray menu (it takes the foreground itself).
     /// </param>
-    public async Task CaptureAsync(CaptureKind kind, nint? window = null)
+    /// <param name="delaySeconds">Count down this long first; null uses the delay from Settings.</param>
+    /// <param name="fixedSize">For <see cref="CaptureKind.Region"/>: the pointer carries an area of this size.</param>
+    /// <param name="repeatLastArea">
+    /// For <see cref="CaptureKind.Region"/>: take the area picked last time without the overlay; when there is none
+    /// (or the monitors changed), pick one as usual.
+    /// </param>
+    public async Task CaptureAsync(
+        CaptureKind kind, nint? window = null, int? delaySeconds = null, PixelSize? fixedSize = null, bool repeatLastArea = false)
     {
         if (_busy)
         {
@@ -98,9 +105,11 @@ public sealed class ScreenshotService(
         try
         {
             var options = settings.Current.Screenshot;
-            if (options.DelaySeconds > 0)
+            var delay = Math.Clamp(delaySeconds ?? options.DelaySeconds, 0, 60);
+            if (delay > 0 && !await CountdownAsync(delay))
             {
-                await Task.Delay(TimeSpan.FromSeconds(options.DelaySeconds));
+                logger.LogInformation("{Kind} capture cancelled during the countdown", kind);
+                return;
             }
 
             // Read the foreground window before the overlay appears, then freeze the screen. Grably's own windows
@@ -135,9 +144,37 @@ public sealed class ScreenshotService(
 
                 default:
                     var windows = WindowEnumerator.GetVisibleWindows();
-                    var selection = new RegionSelection(desktop, monitors, windows, options.AdjustBeforeCapture);
+                    var layout = CaptureAreas.LayoutKey(monitors);
+                    var remembered = settings.Current.Capture;
+                    if (repeatLastArea
+                        && CaptureAreas.Repeatable(remembered.LastArea, remembered.LastLayout, layout, desktop) is { } last)
+                    {
+                        area = last;
+                        source = WindowHitTest.WindowAt(windows, last.Center);
+                        break;
+                    }
+
+                    if (repeatLastArea)
+                    {
+                        notifications.Show(remembered.LastArea is null
+                            ? "There is no area to repeat yet. Pick one now; next time it is taken again."
+                            : "The monitors changed since the last area was picked. Pick it again.");
+                    }
+
+                    var selection = new RegionSelection(desktop, monitors, windows, options.AdjustBeforeCapture)
+                    {
+                        FixedSize = fixedSize,
+                        Hint = fixedSize is { } size
+                            ? $"Move the {CaptureAreas.Describe(size)} area and click to capture. Esc cancels."
+                            : "Click a window or drag to select an area. Esc cancels.",
+                    };
                     area = await RegionOverlay.RunAsync(selection, image, monitors, hotkeys);
                     source = selection.SourceWindow;
+                    if (area is { IsEmpty: false } picked)
+                    {
+                        RememberArea(picked, layout);
+                    }
+
                     break;
             }
 
@@ -160,4 +197,33 @@ public sealed class ScreenshotService(
             _busy = false;
         }
     }
+
+    /// <summary>Counts down over the monitor under the pointer; false when Esc cancelled it.</summary>
+    private async Task<bool> CountdownAsync(int seconds)
+    {
+        var pointer = ScreenPointer.Position();
+        var monitors = MonitorService.GetMonitors();
+        var monitor = monitors.FirstOrDefault(m => m.Bounds.Contains(pointer)) ?? monitors.FirstOrDefault(m => m.IsPrimary) ?? monitors[0];
+        using var cancel = new CancellationTokenSource();
+        using var escape = hotkeys.RegisterTemporary(Escape, cancel.Cancel);
+        return await new Recording.CountdownWindow(monitor.WorkArea).RunAsync(seconds, cancel.Token);
+    }
+
+    /// <summary>Keeps the picked area for "Repeat last area". A failed save only loses that memory.</summary>
+    private void RememberArea(PixelRect area, string layout)
+    {
+        var current = settings.Current;
+        current.Capture.LastArea = CaptureAreas.Format(area);
+        current.Capture.LastLayout = layout;
+        try
+        {
+            settings.Save(current);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Could not remember the captured area");
+        }
+    }
+
+    private static readonly Core.Hotkeys.HotkeyGesture Escape = Core.Hotkeys.HotkeyGesture.Parse("Esc");
 }

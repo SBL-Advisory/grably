@@ -600,6 +600,10 @@
                         <Button Style="{StaticResource DlDockIconButton}" Command="{Binding CaptureTextCommand}" AutomationProperties.Name="Copy text" ToolTip="Copy the text in part of the screen">
                             <ui:SymbolIcon Symbol="TextT24" />
                         </Button>
+                        <Button x:Name="MoreCapturesButton" Style="{StaticResource DlDockIconButton}" Click="MoreCaptures_Click" AutomationProperties.Name="More captures"
+                                ToolTip="More captures: after a delay, the last area again, a fixed size">
+                            <ui:SymbolIcon Symbol="MoreHorizontal24" />
+                        </Button>
                     </StackPanel>
                 </Border>
             </Grid>
