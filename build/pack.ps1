@@ -41,7 +41,7 @@ try {
     Write-Output "Publishing Grably $Version (ffmpeg: $stamp)"
     dotnet publish 'src\Grably.App\Grably.App.csproj' -c Release -r win-x64 --self-contained -o $publish "-p:Version=$Version" -nologo -v q
     if ($LASTEXITCODE) { throw 'dotnet publish failed' }
-    $required = @('Grably.exe', 'ffmpeg\ffmpeg.exe', 'ffmpeg\ffprobe.exe')
+    $required = @('Grably.exe', 'ffmpeg\ffmpeg.exe', 'ffmpeg\ffprobe.exe', 'runtimes\win-x64\whisper.dll', 'runtimes\noavx\win-x64\whisper.dll')
     if ($stamp.StartsWith('grably-ffmpeg-')) { $required += 'ffmpeg\licenses\ffmpeg-LGPL-2.1.txt', 'ffmpeg\BUILD.txt' }
     foreach ($file in $required) {
         if (-not (Test-Path (Join-Path $publish $file))) { throw "$file is missing from the published app" }
@@ -55,7 +55,8 @@ try {
     # docs/release-notes/<version>.md, when there is one, goes into the package and onto the GitHub release.
     $notes = @()
     if (Test-Path "docs\release-notes\$Version.md") { $notes = @('--releaseNotes', "docs\release-notes\$Version.md") }
-    dotnet vpk pack --packId SBLAdvisory.Grably --packVersion $Version --packDir $publish --mainExe Grably.exe `
+    # Captions (Whisper) need the Visual C++ runtime; Setup installs it when Windows does not have it yet.
+    dotnet vpk pack --packId SBLAdvisory.Grably --packVersion $Version --packDir $publish --mainExe Grably.exe --framework vcredist143-x64 `
         --packTitle Grably --packAuthors 'SBL Advisory' --icon 'assets\brand\grably.ico' --shortcuts StartMenuRoot --outputDir $Output @notes
     if ($LASTEXITCODE) { throw 'vpk pack failed' }
     Get-ChildItem $Output | Sort-Object Name | ForEach-Object { '{0,-48} {1,8:N1} MB' -f $_.Name, ($_.Length / 1MB) }

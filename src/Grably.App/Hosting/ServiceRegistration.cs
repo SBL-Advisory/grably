@@ -44,6 +44,7 @@ internal static class ServiceRegistration
         services.AddSingleton<TextCaptureService>();
         services.AddSingleton<TextIndexer>();
         services.AddSingleton<ScrollingCaptureService>();
+        services.AddSingleton<StepCaptureService>();
         services.AddSingleton<ScreenToolsService>();
         services.AddSingleton<PinService>();
         services.AddSingleton<CaptureFileNames>();
@@ -54,6 +55,7 @@ internal static class ServiceRegistration
         services.AddSingleton<Recording.YouTubeTokenStore>();
         services.AddSingleton<Recording.YouTubeAccount>();
         services.AddSingleton<Trim.TrimService>();
+        services.AddSingleton<Captions.CaptionService>();
 
         // Windows and view models
         services.AddTransient<LibraryWindow>();

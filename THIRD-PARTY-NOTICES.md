@@ -6,8 +6,8 @@ Grably is MIT licensed (see [LICENSE](LICENSE)). It ships and uses the following
 
 Grably records and exports video with [FFmpeg](https://ffmpeg.org), which it runs as a separate program (`ffmpeg.exe` and `ffprobe.exe` with their DLLs, in the `ffmpeg` folder next to `Grably.exe`). Grably does not link to FFmpeg.
 
-- **Build:** Grably's own minimal build, `grably-ffmpeg-9.0.2-2`, made by [`tools/ffmpeg/build.sh`](tools/ffmpeg/build.sh) from the unmodified [FFmpeg 9.0.2 release](https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz). The SHA256 of the source and the exact `configure` line are in that script and in `ffmpeg/BUILD.txt` next to `ffmpeg.exe`.
-  - It contains only what Grably uses: the Media Foundation, Intel Quick Sync, NVIDIA NVENC and AMD AMF encoders, AAC, GIF, PNG and BMP, Matroska, MP4 and FLV, and the filters Grably asks for.
+- **Build:** Grably's own minimal build, `grably-ffmpeg-9.0.2-3`, made by [`tools/ffmpeg/build.sh`](tools/ffmpeg/build.sh) from the unmodified [FFmpeg 9.0.2 release](https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz). The SHA256 of the source and the exact `configure` line are in that script and in `ffmpeg/BUILD.txt` next to `ffmpeg.exe`.
+  - It contains only what Grably uses: the Media Foundation, Intel Quick Sync, NVIDIA NVENC and AMD AMF encoders, AAC, GIF, PNG and BMP, Matroska, MP4 and FLV, raw 32-bit sound for speech recognition, and the filters Grably asks for.
   - For live streaming it also has RTMP and RTMPS. RTMPS uses Windows' own TLS (Schannel), so no TLS library is added.
 - **License:** GNU Lesser General Public License version 2.1 or later. The build is configured without GPL or non-free parts; libx264 and libx265 are not included. The license text is in `ffmpeg/licenses/ffmpeg-LGPL-2.1.txt`.
 - **Source:** the exact FFmpeg source tarball is attached to every Grably release on GitHub, next to the installer. It is also at ffmpeg.org (link above). To rebuild it, run `tools/ffmpeg/build.ps1` from the same Grably version.
@@ -43,7 +43,17 @@ The installer includes the .NET 10 runtime and Windows Desktop runtime (self-con
 | VirtualizingWrapPanel | MIT |
 | Vortice.Direct2D1, Vortice.Direct3D11 (and Vortice.DXGI, Vortice.DirectX, Vortice.Mathematics) | MIT |
 | WPF-UI | MIT |
+| Whisper.net, Whisper.net.Runtime, Whisper.net.Runtime.NoAvx (captions), with the whisper.cpp and ggml libraries inside them | MIT, © Sandro Hanea; whisper.cpp and ggml MIT, © The ggml authors |
+| Microsoft.Extensions.AI.Abstractions (through Whisper.net) | MIT |
 | ZXing.Net (QR codes) | Apache 2.0 |
+
+## Speech models
+
+Captions use OpenAI's Whisper models (MIT licence, © OpenAI) in whisper.cpp's GGML format, downloaded on first use from the [ggerganov/whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp) repository (MIT) and checked against a pinned SHA256. They are not in the installer.
+
+## Microsoft Visual C++ runtime
+
+The installer installs the Microsoft Visual C++ Redistributable (x64), which the speech recognition libraries need, when Windows does not have it yet. It is Microsoft's, under its own licence terms, and is not part of Grably.
 
 ## Developer downloads
 

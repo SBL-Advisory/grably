@@ -101,8 +101,13 @@ public sealed partial class LibraryViewModel : ObservableObject
 
         _library.Changed += OnLibraryChanged;
         _appSources.IconSaved += OnLibraryChanged; // a new icon is shown by a refresh like any change
+        _youTube.Changed += OnYouTubeChanged;
         Refresh();
     }
+
+    /// <summary>Signing in or out shows or hides Go live at once. Raised on any thread.</summary>
+    private void OnYouTubeChanged(object? sender, EventArgs e) =>
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => CanGoLive = LiveIsSetUp);
 
     /// <summary>What the grid was last filled with; a refresh with the same key updates it in place.</summary>
     private sealed record ShownKey(string Search, LibraryFilter Filter, string App, LibrarySort Sort, bool Descending);
@@ -312,11 +317,13 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         _library.Changed -= OnLibraryChanged;
         _appSources.IconSaved -= OnLibraryChanged;
+        _youTube.Changed -= OnYouTubeChanged;
     }
 
     /// <summary>
-    /// Live streaming is set up (signing in to YouTube is the chosen way, or a stream key is saved), so the Go live
-    /// button shows. Checked again whenever the window is activated, which follows closing Settings.
+    /// Going live is ready (signed in to YouTube when that is the chosen way, otherwise a stream key is saved), so the
+    /// Go live button shows. Checked again whenever the window is activated, which follows closing Settings, and when
+    /// the YouTube sign-in changes.
     /// </summary>
     [ObservableProperty]
     public partial bool CanGoLive { get; set; }
@@ -326,7 +333,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         ? $"Stream to YouTube ({gesture})"
         : "Stream to YouTube";
 
-    private bool LiveIsSetUp => _youTube.IsChosen(_settings.Current.Streaming) || _streamKeys.HasKey;
+    private bool LiveIsSetUp => _youTube.IsReadyToGoLive(_settings.Current.Streaming, _streamKeys);
 
     /// <summary>Reloads the grid from the library. Safe to call often (the window calls it when activated).</summary>
     public void Refresh()
@@ -701,6 +708,12 @@ public sealed partial class LibraryViewModel : ObservableObject
     private Task CaptureText() => _commands.CaptureTextFromLibraryAsync();
 
     [RelayCommand]
+    private Task PickColour() => _commands.PickColourFromLibraryAsync();
+
+    [RelayCommand]
+    private Task Measure() => _commands.MeasureFromLibraryAsync();
+
+    [RelayCommand]
     private void GoLive() => _commands.GoLive();
 
     /// <summary>The dock's "More captures": count down, then pick an area.</summary>
@@ -709,6 +722,8 @@ public sealed partial class LibraryViewModel : ObservableObject
     public Task RepeatLastAreaAsync() => _commands.CaptureFromLibraryAsync(repeatLastArea: true);
 
     public Task CaptureAndPinAsync() => _commands.CaptureAndPinFromLibraryAsync();
+
+    public Task StepCaptureAsync() => _commands.StepCaptureFromLibraryAsync();
 
     /// <summary>The item menu's Pin to screen (screenshots only).</summary>
     public void Pin(LibraryItemViewModel? item)
@@ -751,6 +766,8 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     /// <summary>Saves the sound of the recordings among <paramref name="items"/> as M4A files (the Library's menu).</summary>
     public Task SaveSoundAsync(IReadOnlyCollection<LibraryItemViewModel> items) => _actions.SaveSoundAsync(items.Select(i => i.Item).ToList());
+
+    public void MakeCaptions(IReadOnlyCollection<LibraryItemViewModel> items) => _actions.MakeCaptions(items.Select(i => i.Item).ToList());
 
     /// <summary>Combine images is offered when the selection holds two or more screenshots still on disk.</summary>
     public static bool CanCombine(IEnumerable<LibraryItemViewModel> items) => items.Count(i => i.Item.Kind == LibraryItemKind.Screenshot && !i.IsMissing) >= 2;

@@ -575,6 +575,12 @@
                                     <ui:SymbolIcon Symbol="MusicNote224" />
                                 </MenuItem.Icon>
                             </MenuItem>
+                            <MenuItem x:Name="CaptionsItem" Header="Make captions" Click="Captions_Click"
+                                      ToolTip="Recognise the speech on this PC, save it as an SRT beside the video and make it searchable">
+                                <MenuItem.Icon>
+                                    <ui:SymbolIcon Symbol="ClosedCaption24" />
+                                </MenuItem.Icon>
+                            </MenuItem>
                             <Separator />
                             <MenuItem Header="Rename" InputGestureText="F2" Click="Rename_Click">
                                 <MenuItem.Icon>

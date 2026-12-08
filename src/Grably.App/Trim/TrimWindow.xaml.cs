@@ -144,6 +144,8 @@ public partial class TrimWindow
             button.IsEnabled = true;
         }
 
+        CaptionsButton.IsEnabled = info.HasAudio;
+
         Media.Source = new Uri(VideoPath);
         Media.Pause(); // opens it, ready to play
         MoveTo(Edits.Start);
@@ -591,6 +593,8 @@ public partial class TrimWindow
         }
     }
 
+    private void Captions_Click(object sender, RoutedEventArgs e) => _service.MakeCaptions(VideoPath);
+
     // ---- Export ----
 
     private void Format_Checked(object sender, RoutedEventArgs e)
@@ -626,6 +630,7 @@ public partial class TrimWindow
             : AudioChoice.IsChecked == true ? new ExportSettings(ExportFormat.Audio)
             : new ExportSettings(ExportFormat.Mp4, MaxHeight: Mp4Size.SelectedItem is ComboBoxItem { Tag: int height } ? height : null);
         string? output = null;
+        var edits = Edits; // as exported, even if the user edits on while it runs
         using var cancel = new CancellationTokenSource();
         _exportCancel = cancel;
         ExportButton.IsEnabled = false;
@@ -644,7 +649,7 @@ public partial class TrimWindow
         try
         {
             output = _service.ExportPathFor(VideoPath, settings.Format);
-            error = await _service.Exporter(_ffmpeg).ExportAsync(VideoPath, Edits, settings, _service.Quality, output, progress, cancel.Token);
+            error = await _service.Exporter(_ffmpeg).ExportAsync(VideoPath, edits, settings, _service.Quality, output, progress, cancel.Token);
         }
         catch (OperationCanceledException)
         {
@@ -676,6 +681,12 @@ public partial class TrimWindow
         _exported = output!;
         ShowExportResult($"Saved as {Path.GetFileName(output)}", succeeded: true);
         await _service.AddToLibraryAsync(_ffmpeg, VideoPath, output!, settings.Format);
+
+        // A video with captions exports with them, trimmed the same way (after the library entry, which keeps the text).
+        if (settings.Format == ExportFormat.Mp4 && _service.WriteTrimmedCaptions(VideoPath, edits, output!) && _exported == output)
+        {
+            ExportResultText.Text = $"Saved as {Path.GetFileName(output)}, with its captions";
+        }
     }
 
     private void ShowExportResult(string text, bool succeeded)

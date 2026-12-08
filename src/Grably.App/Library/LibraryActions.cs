@@ -20,7 +20,7 @@ namespace Grably.App.Library;
 /// <summary>What the library can do with its items. Every action reports problems to the user instead of throwing.</summary>
 public sealed class LibraryActions(
     LibraryService library, EditorService editors, TrimService trims, AppPaths paths, UserNotifications notifications,
-    PinService pins, Sharing.ShareService sharing, ILogger<LibraryActions> logger)
+    PinService pins, Sharing.ShareService sharing, Captions.CaptionService captions, ILogger<LibraryActions> logger)
 {
     /// <summary>Uploads the items' files with the user's uploader and copies the links (one per line for several).</summary>
     public Task ShareAsync(IReadOnlyCollection<LibraryItem> items)
@@ -75,6 +75,16 @@ public sealed class LibraryActions(
             {
                 await trims.ExportSoundAsync(item.FilePath!);
             }
+        }
+    }
+
+    /// <summary>Makes captions (an SRT beside each, and searchable speech) for the recordings among <paramref name="items"/>.</summary>
+    public void MakeCaptions(IReadOnlyCollection<LibraryItem> items)
+    {
+        var videos = items.Where(i => i.Kind == LibraryItemKind.Recording).Where(Exists).Select(i => i.FilePath!).ToList();
+        if (videos.Count > 0)
+        {
+            captions.Make(videos);
         }
     }
 
@@ -241,6 +251,7 @@ public sealed class LibraryActions(
             if (item.Kind == LibraryItemKind.Recording)
             {
                 MoveOrForgetEdits(() => TrimEdits.Move(paths.TrimsFolder, source, target));
+                MoveOrForgetEdits(() => MoveCaptions(source, target));
             }
 
             // The project remembers which image it flattens to; Grably.exe <project> must save to the new name.
@@ -292,6 +303,14 @@ public sealed class LibraryActions(
             MoveOrForgetEdits(() => TrimEdits.Delete(paths.TrimsFolder, video.FilePath!));
         }
 
+        // A deleted recording's captions go to the Recycle Bin with it.
+        var captionFiles = gone.Where(i => i.Kind == LibraryItemKind.Recording && i.FilePath is not null)
+            .Select(i => Core.Speech.Srt.PathFor(i.FilePath!)).Where(File.Exists).ToList();
+        if (captionFiles.Count > 0 && !RecycleBin.Send(captionFiles, owner))
+        {
+            logger.LogWarning("The Recycle Bin did not take all of {Count} captions file(s)", captionFiles.Count);
+        }
+
         if (gone.Count < deletable.Count)
         {
             notifications.Show(deletable.Count == 1
@@ -332,7 +351,18 @@ public sealed class LibraryActions(
         return true;
     }
 
-    /// <summary>A video's saved trim edits follow it when it is renamed and go when it is deleted.</summary>
+    /// <summary>A recording's captions keep its name; ones already under the new name are left alone.</summary>
+    private static void MoveCaptions(string video, string renamed)
+    {
+        var from = Core.Speech.Srt.PathFor(video);
+        var to = Core.Speech.Srt.PathFor(renamed);
+        if (File.Exists(from) && !File.Exists(to))
+        {
+            File.Move(from, to);
+        }
+    }
+
+    /// <summary>A video's saved trim edits and captions follow it when it is renamed; its edits go when it is deleted.</summary>
     private void MoveOrForgetEdits(Action action)
     {
         try

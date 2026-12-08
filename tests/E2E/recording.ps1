@@ -60,9 +60,14 @@ try {
     Check (@(Get-ChildItem "$runHome\local\sessions" -Directory -ErrorAction SilentlyContinue).Count -eq 0) 'the session folder is cleaned up'
 
     # A dragged area records exactly that area, even over a window (the trim editor just opened, or whatever is
-    # there), never the whole window under it (#53).
-    $cx = [int]$m[1].Value + [int]([int]$m[3].Value / 2)
-    $cy = [int]$m[2].Value + [int]([int]$m[4].Value / 2)
+    # there), never the whole window under it (#53). On a monitor with another scale than the main one when there
+    # is one: the dashed outline must still sit just outside the area, not shrink by the ratio of the scales (#88).
+    $monitors = & $DevCli monitors | Select-String 'monitor \d+\s+(-?\d+),(-?\d+) (\d+)x(\d+).*dpi (\d+)'
+    $mainDpi = ($monitors | Where-Object { $_.Line -match 'primary' }).Matches[0].Groups[5].Value
+    $other = $monitors | Where-Object { $_.Matches[0].Groups[5].Value -ne $mainDpi } | Select-Object -First 1
+    $d = if ($other) { $other.Matches[0].Groups } else { $m }
+    $cx = [int]$d[1].Value + [int]([int]$d[3].Value / 2)
+    $cy = [int]$d[2].Value + [int]([int]$d[4].Value / 2)
     $from = '{0},{1}' -f ($cx - 200), ($cy - 150)
     $to = '{0},{1}' -f ($cx + 199), ($cy + 149)
     $before = @(Get-ChildItem $videos -Filter *.mp4 -ErrorAction SilentlyContinue | ForEach-Object Name)
@@ -70,6 +75,9 @@ try {
     & $DevCli wait-window 'Grably capture' 5 | Out-Null
     & $DevCli mouse drag $from $to --require-window 'Grably capture' | Out-Null
     Check (Test-WindowVisible 'Grably: ready to record' 5).Visible 'a dragged area opens the pre-record bar'
+    $outline = (Test-WindowVisible 'Grably recording area' 2).Line
+    $wanted = '{0},{1} 408x308' -f ($cx - 204), ($cy - 154)
+    Check ($outline -like "* at $wanted") "the dashed outline sits 4 px outside the area ($wanted; $outline)"
     Send-KeysTo 'Enter' 'Grably: ready to record' | Out-Null
     Check (Test-WindowVisible 'Grably recording' 8).Visible 'the area is being recorded'
     Start-Sleep -Seconds 2

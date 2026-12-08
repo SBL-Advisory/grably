@@ -34,6 +34,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         (HotkeyAction.PickColour, "Pick a colour"),
         (HotkeyAction.Measure, "Measure on the screen"),
         (HotkeyAction.CaptureAndPin, "Capture and pin to the screen"),
+        (HotkeyAction.StepCapture, "Step capture (again to finish)"),
+        (HotkeyAction.ToggleDraw, "Draw on the screen while recording (on or off)"),
     ];
 
     /// <summary>YouTube's help page on streaming with an encoder, which shows where the stream key is.</summary>
@@ -42,6 +44,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly SettingsStore _store;
     private readonly Recording.StreamKeyStore _streamKeys;
     private readonly Recording.YouTubeAccount _youTube;
+    private readonly Captions.CaptionService _captions;
     private readonly HotkeyController _hotkeys;
     private readonly ThemeController _theme;
     private readonly AppPaths _paths;
@@ -52,8 +55,11 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public SettingsViewModel(
         SettingsStore store, HotkeyController hotkeys, ThemeController theme, AppPaths paths, StartupRegistration startup,
-        Recording.StreamKeyStore streamKeys, Recording.YouTubeAccount youTube, Sharing.UploaderStore uploaders, ILogger<SettingsViewModel> logger)
+        Recording.StreamKeyStore streamKeys, Recording.YouTubeAccount youTube, Sharing.UploaderStore uploaders,
+        Captions.CaptionService captions, ILogger<SettingsViewModel> logger)
     {
+        _captions = captions;
+        captions.Changed += OnCaptionsChanged;
         Uploader = new UploaderSettingsViewModel(uploaders, logger);
         _store = store;
         _streamKeys = streamKeys;
@@ -237,7 +243,73 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     /// <summary>Stops following the YouTube account (the window closed).</summary>
-    public void Detach() => _youTube.Changed -= OnYouTubeChanged;
+    public void Detach()
+    {
+        _youTube.Changed -= OnYouTubeChanged;
+        _captions.Changed -= OnCaptionsChanged;
+    }
+
+    // ---- Captions ----
+
+    public IReadOnlyList<Option<Core.Speech.SpeechModelSize>> CaptionModels { get; } =
+    [
+        new(Core.Speech.SpeechModelSize.Standard, $"Standard ({Core.Speech.SpeechModel.Standard.SizeText} download, quicker)"),
+        new(Core.Speech.SpeechModelSize.Better, $"Better ({Core.Speech.SpeechModel.Better.SizeText} download, fewer mistakes)"),
+    ];
+
+    public IReadOnlyList<Option<string>> CaptionLanguages { get; } =
+        [new(Core.Speech.SpeechLanguages.Automatic, "Detect automatically"), .. Core.Speech.SpeechLanguages.All.Select(l => new Option<string>(l.Code, l.Name))];
+
+    public Core.Speech.SpeechModelSize CaptionModel
+    {
+        get => Draft.Recording.CaptionModel;
+        set
+        {
+            Draft.Recording.CaptionModel = value;
+            OnCaptionsChanged(this, EventArgs.Empty);
+        }
+    }
+
+    private Core.Speech.SpeechModel ChosenModel => Core.Speech.SpeechModel.For(Draft.Recording.CaptionModel);
+
+    /// <summary>What the chosen model's download is at, or what the captions are doing now.</summary>
+    public string CaptionStatus
+    {
+        get
+        {
+            if (_captions.Status is { } status)
+            {
+                return $"{status}: {(int)(_captions.Progress * 100)}%";
+            }
+
+            var model = ChosenModel;
+            var onDisk = _captions.Models.BytesOnDisk(model);
+            return _captions.Models.IsInstalled(model) ? $"The speech model is on this PC ({model.SizeText}). Speech never leaves it."
+                : onDisk > 0 ? $"Partly downloaded ({onDisk * 100 / model.Bytes}%); it goes on the next time captions are made."
+                : $"The speech model ({model.SizeText}) downloads the first time captions are made. Speech never leaves this PC.";
+        }
+    }
+
+    public bool IsMakingCaptions => _captions.IsBusy;
+
+    public bool CanRemoveCaptionModel => !_captions.IsBusy && _captions.Models.BytesOnDisk(ChosenModel) > 0;
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void RemoveCaptionModel()
+    {
+        _captions.RemoveModel(ChosenModel);
+        OnCaptionsChanged(this, EventArgs.Empty);
+    }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void StopCaptions() => _captions.Cancel();
+
+    private void OnCaptionsChanged(object? sender, EventArgs e) => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+    {
+        OnPropertyChanged(nameof(CaptionStatus));
+        OnPropertyChanged(nameof(IsMakingCaptions));
+        OnPropertyChanged(nameof(CanRemoveCaptionModel));
+    });
 
     private void OnYouTubeChanged(object? sender, EventArgs e) => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
     {
