@@ -169,6 +169,9 @@ public sealed class EditorSettings
 {
     /// <summary>The last style used with each editor tool, so the next annotation looks like the previous one.</summary>
     public Dictionary<EditorTool, AnnotationStyle> ToolStyles { get; set; } = [];
+
+    /// <summary>The Beautify frame new captures get (`Use for new captures` in the editor), or null for none.</summary>
+    public FrameStyle? NewCaptureFrame { get; set; }
 }
 
 public sealed class CaptureStateSettings

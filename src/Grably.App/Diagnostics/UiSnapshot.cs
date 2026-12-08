@@ -32,7 +32,7 @@ namespace Grably.App.Diagnostics;
 internal static class UiSnapshot
 {
     private const string Known =
-        "Library, LibraryShowcase, LibraryList, LibrarySmall, LibraryLarge, LibraryFiltered, LibraryEmpty, Settings, SettingsConflict, SettingsYouTube, Editor, Trim, PreRecord, PreRecordUnavailable, "
+        "Library, LibraryShowcase, LibraryList, LibrarySmall, LibraryLarge, LibraryFiltered, LibraryEmpty, Settings, SettingsConflict, SettingsYouTube, Editor, EditorBeautify, Trim, PreRecord, PreRecordUnavailable, "
         + "PreLive, PreLiveYouTube, RecordingBar, LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust, OverlayFixedSize, OverlayPickColour, OverlayMeasure, OverlayMeasureArea, Pin";
 
     /// <summary>Tall enough for the whole Settings page in one image.</summary>
@@ -105,6 +105,7 @@ internal static class UiSnapshot
                 "overlaymeasure" => RenderOverlay(OverlayScenario.Measure),
                 "overlaymeasurearea" => RenderOverlay(OverlayScenario.MeasureArea),
                 "editor" => RenderWindow(SampleEditor(services)),
+                "editorbeautify" => RenderWindow(SampleEditor(services, beautify: true)),
                 "pin" => RenderWindow(SamplePin()),
                 "trim" => RenderWindow(SampleTrim(services, scratch, logger)),
                 _ => throw new ArgumentException($"Unknown window '{request.Window}'. Known: {Known}."),
@@ -308,7 +309,8 @@ internal static class UiSnapshot
         return task.Result;
     }
 
-    private static EditorWindow SampleEditor(IServiceProvider services)
+    /// <param name="beautify">With a frame and watermark, a spotlight, a lens and stamps, and the Beautify panel open.</param>
+    private static EditorWindow SampleEditor(IServiceProvider services, bool beautify = false)
     {
         var area = new PixelRect(0, 0, 960, 600);
         var image = SyntheticDesktop(area, new PixelRect(80, 60, 640, 420));
@@ -327,6 +329,15 @@ internal static class UiSnapshot
         doc.Items.Add(new StepItem { Center = new PointD(100, 140), Number = 1 });
         doc.Items.Add(new StepItem { Center = new PointD(760, 400), Number = 2 });
         doc.Items.Add(new TextItem { Position = new PointD(740, 160), Text = "Click Save\nwhen done", Background = new Rgba(0xFF, 0xFF, 0xFF) });
+        var approved = new StampItem { Rect = new RectD(700, 480, 220, 78), Kind = StampKind.Approved, Style = new AnnotationStyle { Stroke = new Rgba(0x10, 0x89, 0x3E), Shadow = false } };
+        if (beautify)
+        {
+            doc.Frame = new FrameStyle { Watermark = "grably.example" };
+            doc.Items.Insert(0, new SpotlightItem { Rect = new RectD(90, 120, 320, 130) });
+            doc.Items.Add(new MagnifierItem { Rect = new RectD(250, 400, 150, 150), Zoom = 3, Style = new AnnotationStyle { Stroke = new Rgba(0xFF, 0xFF, 0xFF), Thickness = 4 } });
+            doc.Items.Add(new StampItem { Rect = new RectD(40, 500, 64, 64), Kind = StampKind.Tick, Style = new AnnotationStyle { Stroke = new Rgba(0x10, 0x89, 0x3E), Shadow = false } });
+            doc.Items.Add(approved);
+        }
 
         var source = new EditorDocumentSource
         {
@@ -340,7 +351,12 @@ internal static class UiSnapshot
         window.Width = 1100;
         window.Height = 820;
         window.Editor.Tool = EditorTool.Select;
-        window.Editor.Select(rect);
+        window.Editor.Select(beautify ? approved : rect);
+        if (beautify && window.DataContext is EditorViewModel model)
+        {
+            model.ShowBeautify = true;
+        }
+
         return window;
     }
 

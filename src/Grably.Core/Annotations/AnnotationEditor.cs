@@ -16,6 +16,9 @@ public enum EditorTool
     Blur,
     Pixelate,
     Crop,
+    Spotlight,
+    Magnifier,
+    Stamp,
 }
 
 [Flags]
@@ -120,6 +123,9 @@ public sealed class AnnotationEditor
             [EditorTool.Blur] = shape with { Shadow = false },
             [EditorTool.Pixelate] = shape with { Shadow = false },
             [EditorTool.Crop] = shape,
+            [EditorTool.Spotlight] = shape with { Shadow = false },
+            [EditorTool.Magnifier] = shape with { Stroke = new Rgba(0xFF, 0xFF, 0xFF), Thickness = 4 },
+            [EditorTool.Stamp] = shape with { Shadow = false },
         };
     }
 
@@ -196,7 +202,9 @@ public sealed class AnnotationEditor
                 break;
 
             case GestureKind.CreateRect:
-                ((IRectItem)g.Item!).Rect = constrain ? AnnotationGeometry.Square(g.Start, p) : RectD.FromPoints(g.Start, p);
+                // A lens is always round, and a mark stamp square; Shift makes other shapes square.
+                var square = constrain || g.Item is MagnifierItem || g.Item is StampItem { IsLabel: false };
+                ((IRectItem)g.Item!).Rect = square ? AnnotationGeometry.Square(g.Start, p) : RectD.FromPoints(g.Start, p);
                 break;
 
             case GestureKind.CreateStroke:
@@ -247,7 +255,17 @@ public sealed class AnnotationEditor
                     IRectItem { Rect: var r } => r.Width < MinimumSize || r.Height < MinimumSize,
                     _ => false,
                 };
-                if (tooSmall)
+                if (tooSmall && g.Item is StampItem or MagnifierItem)
+                {
+                    // A click places a stamp or a lens of the usual size, centred where it was clicked.
+                    var (w, h) = g.Item is StampItem stamp ? StampItem.DefaultSize(stamp.Kind) : (160, 160);
+                    var view = Document.ViewArea;
+                    var fit = Math.Min(1, Math.Min(view.Width, view.Height) * 0.5 / Math.Max(w, h)); // small pictures get a smaller one
+                    (w, h) = (w * fit, h * fit);
+                    ((IRectItem)g.Item).Rect = new RectD(g.Start.X - (w / 2), g.Start.Y - (h / 2), w, h);
+                    Commit();
+                }
+                else if (tooSmall)
                 {
                     Remove(g.Item!); // a click, not a shape
                 }
@@ -485,6 +503,78 @@ public sealed class AnnotationEditor
         }
     }
 
+    /// <summary>The stamp new stamps get; the property bar also changes the selected stamp.</summary>
+    public StampKind StampKind { get; private set; }
+
+    /// <summary>The zoom new magnifiers get.</summary>
+    public double MagnifierZoom { get; private set; } = 2;
+
+    public void SetStampKind(StampKind kind)
+    {
+        StampKind = kind;
+        if (Selected is StampItem stamp && stamp.Kind != kind)
+        {
+            // Switching between a mark and a word keeps the centre and takes the new kind's usual shape.
+            if (stamp.IsLabel != (kind >= StampKind.Approved))
+            {
+                var (w, h) = StampItem.DefaultSize(kind);
+                var scale = Math.Max(stamp.Rect.Width / StampItem.DefaultSize(stamp.Kind).Width, 0.2);
+                var c = stamp.Rect.Center;
+                stamp.Rect = new RectD(c.X - (w * scale / 2), c.Y - (h * scale / 2), w * scale, h * scale);
+            }
+
+            stamp.Kind = kind;
+            Commit();
+        }
+
+        OnChanged();
+    }
+
+    public void SetMagnifierZoom(double zoom)
+    {
+        MagnifierZoom = Math.Clamp(zoom, MagnifierItem.MinZoom, MagnifierItem.MaxZoom);
+        if (Selected is MagnifierItem lens)
+        {
+            lens.Zoom = MagnifierZoom;
+            Commit($"zoom:{lens.Id}");
+        }
+
+        OnChanged();
+    }
+
+    /// <summary>The shape new spotlights get.</summary>
+    public bool SpotlightRound { get; private set; }
+
+    /// <summary>How dark new spotlights make the rest.</summary>
+    public double SpotlightDim { get; private set; } = SpotlightItem.DefaultDim;
+
+    /// <summary>Sets the spotlight shape and darkness for new spotlights and the selected one.</summary>
+    public void SetSpotlight(bool round, double dim)
+    {
+        SpotlightRound = round;
+        SpotlightDim = Math.Clamp(dim, 0.1, 0.9);
+        if (Selected is SpotlightItem spotlight)
+        {
+            spotlight.Round = SpotlightRound;
+            spotlight.Dim = SpotlightDim;
+            Commit($"spotlight:{spotlight.Id}");
+        }
+
+        OnChanged();
+    }
+
+    /// <summary>
+    /// Sets or removes (null) the Beautify frame. Repeated changes of the same <paramref name="part"/> (a slider drag,
+    /// typing a watermark) are one undo step; a change of another part is a new one.
+    /// </summary>
+    public void SetFrame(FrameStyle? frame, string part = "frame")
+    {
+        FinishTextEdit();
+        Document.Frame = frame?.Normalized();
+        Commit($"frame:{part}");
+        OnChanged();
+    }
+
     public void Undo()
     {
         FinishTextEdit();
@@ -556,6 +646,18 @@ public sealed class AnnotationEditor
                     Mode = _tool == EditorTool.Blur ? RedactMode.Blur : RedactMode.Pixelate,
                     Strength = _tool == EditorTool.Blur ? 8 : 10,
                 };
+                kind = GestureKind.CreateRect;
+                break;
+            case EditorTool.Spotlight:
+                item = new SpotlightItem { Rect = new RectD(p.X, p.Y, 0, 0), Round = SpotlightRound, Dim = SpotlightDim };
+                kind = GestureKind.CreateRect;
+                break;
+            case EditorTool.Magnifier:
+                item = new MagnifierItem { Rect = new RectD(p.X, p.Y, 0, 0), Zoom = MagnifierZoom };
+                kind = GestureKind.CreateRect;
+                break;
+            case EditorTool.Stamp:
+                item = new StampItem { Rect = new RectD(p.X, p.Y, 0, 0), Kind = StampKind };
                 kind = GestureKind.CreateRect;
                 break;
             case EditorTool.Pen or EditorTool.Highlighter:
@@ -663,6 +765,9 @@ public sealed class AnnotationEditor
         StepItem => EditorTool.Step,
         RedactItem { Mode: RedactMode.Pixelate } => EditorTool.Pixelate,
         RedactItem => EditorTool.Blur,
+        SpotlightItem => EditorTool.Spotlight,
+        MagnifierItem => EditorTool.Magnifier,
+        StampItem => EditorTool.Stamp,
         _ => EditorTool.Select,
     };
 

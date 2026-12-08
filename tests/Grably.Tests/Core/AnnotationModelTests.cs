@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Grably.Core.Annotations;
 using Grably.Core.Geometry;
 using Grably.Core.Imaging;
@@ -44,10 +45,97 @@ public class AnnotationModelTests
     [Fact]
     public void Documents_from_a_newer_format_are_refused_with_a_clear_message()
     {
-        var json = AnnotationJson.Serialize(new AnnotationDocument { Width = 1, Height = 1, Version = 99 });
+        const string json = """{ "version": 3, "width": 1, "height": 1, "items": [] }""";
 
         var error = Assert.Throws<NotSupportedException>(() => AnnotationJson.Deserialize(json));
         Assert.Contains("newer Grably", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_document_is_written_with_the_oldest_format_that_holds_it()
+    {
+        var plain = SampleDocument();
+        Assert.Contains("\"version\": 1", AnnotationJson.Serialize(plain), StringComparison.Ordinal); // older builds still open it
+
+        var framed = SampleDocument();
+        framed.Frame = new FrameStyle { Watermark = "example.com" };
+        Assert.Contains("\"version\": 2", AnnotationJson.Serialize(framed), StringComparison.Ordinal);
+
+        var stamped = SampleDocument();
+        stamped.Items.Add(new StampItem { Rect = new(1, 1, 72, 72), Kind = StampKind.Star });
+        Assert.Equal(2, AnnotationJson.Deserialize(AnnotationJson.Serialize(stamped)).Version);
+    }
+
+    [Fact]
+    public void Frames_and_the_new_items_survive_a_json_round_trip()
+    {
+        var doc = SampleDocument();
+        doc.Frame = new FrameStyle { Padding = 40, BackgroundEnd = null, CornerRadius = 8, Watermark = "example.com", WatermarkCorner = WatermarkCorner.TopLeft };
+        doc.Items.Add(new SpotlightItem { Rect = new(10, 10, 100, 50), Round = true, Dim = 0.7 });
+        doc.Items.Add(new MagnifierItem { Rect = new(200, 200, 120, 120), Zoom = 3 });
+        doc.Items.Add(new StampItem { Rect = new(400, 400, 240, 84), Kind = StampKind.Approved });
+
+        var json = AnnotationJson.Serialize(doc);
+        var back = AnnotationJson.Deserialize(json);
+
+        Assert.Equal(json, AnnotationJson.Serialize(back));
+        Assert.Equal(doc.Frame, back.Frame);
+        Assert.Equal((true, 0.7), (back.Items.OfType<SpotlightItem>().Single().Round, back.Items.OfType<SpotlightItem>().Single().Dim));
+        Assert.Equal(3, back.Items.OfType<MagnifierItem>().Single().Zoom);
+        Assert.Equal(StampKind.Approved, back.Items.OfType<StampItem>().Single().Kind);
+        Assert.Contains("\"type\": \"spotlight\"", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Items_of_unknown_kinds_are_left_out_and_counted()
+    {
+        const string json = """
+            { "version": 2, "width": 100, "height": 80, "items": [
+              { "type": "rectangle", "rect": { "x": 1, "y": 1, "width": 10, "height": 10 } },
+              { "type": "hologram", "rect": { "x": 1, "y": 1, "width": 10, "height": 10 } },
+              null,
+              { "type": "stamp", "rect": { "x": 1, "y": 1, "width": 72, "height": 72 }, "kind": "rocket" },
+              { "type": "step", "center": { "x": 5, "y": 5 }, "number": 1 }
+            ],
+            "frame": { "padding": 10, "watermarkCorner": "middle" } }
+            """;
+
+        var doc = AnnotationJson.Deserialize(json);
+
+        Assert.Equal([typeof(RectangleItem), typeof(StepItem)], doc.Items.Select(i => i.GetType()));
+        Assert.Equal(2, doc.SkippedItems); // the hologram and the rocket stamp; an empty entry hid nothing
+        Assert.Null(doc.Frame); // a frame this build cannot read is dropped, not the whole document
+    }
+
+    [Theory]
+    [InlineData("\"2\"")]
+    [InlineData("2.5")]
+    public void A_version_that_is_not_a_whole_number_is_a_format_error(string version)
+    {
+        var json = $$"""{ "version": {{version}}, "width": 1, "height": 1, "items": [] }""";
+
+        Assert.Throws<JsonException>(() => AnnotationJson.Deserialize(json));
+    }
+
+    [Fact]
+    public void A_watermark_keeps_the_text_as_typed_and_a_blank_one_is_dropped()
+    {
+        Assert.Equal("my ", new FrameStyle { Watermark = "my " }.Normalized().Watermark);
+        Assert.Null(new FrameStyle { Watermark = "  " }.Normalized().Watermark);
+    }
+
+    [Fact]
+    public void The_output_area_is_the_view_area_plus_the_frame_padding()
+    {
+        var doc = AnnotationDocument.ForImage(800, 600);
+        doc.Crop = new PixelRect(100, 50, 400, 300);
+        Assert.Equal(doc.ViewArea, doc.OutputArea);
+
+        doc.Frame = new FrameStyle { Padding = 30 };
+        Assert.Equal(new PixelRect(70, 20, 460, 360), doc.OutputArea);
+
+        doc.Frame = new FrameStyle { Padding = 5000 }; // kept within the limit
+        Assert.Equal(400 + (2 * FrameStyle.MaxPadding), doc.OutputArea.Width);
     }
 
     [Theory]

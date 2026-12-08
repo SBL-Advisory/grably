@@ -34,14 +34,46 @@ public sealed class EditorService(
         a is not null && b is not null && string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A fresh capture: its file is already saved; Save overwrites it with the annotated version.</summary>
-    public EditorWindow OpenCapture(CaptureResult capture, string imagePath) => Show(new EditorDocumentSource
+    /// <param name="document">Its annotations and project when it was saved with a frame (new captures' frame).</param>
+    public EditorWindow OpenCapture(CaptureResult capture, string imagePath, AnnotationDocument? document = null, string? projectPath = null) => Show(new EditorDocumentSource
     {
         Original = capture.Image,
         OriginalPng = EncodePng(capture.Image),
-        Document = AnnotationDocument.ForImage(capture.Image.Width, capture.Image.Height),
+        Document = document is null ? AnnotationDocument.ForImage(capture.Image.Width, capture.Image.Height) : AnnotationJson.Deserialize(AnnotationJson.Serialize(document)), // each window its own copy
         ImagePath = imagePath,
-        ProjectPath = NewProjectPath(),
+        ProjectPath = projectPath ?? NewProjectPath(),
     });
+
+    /// <summary>
+    /// A new capture with the frame chosen for new captures: the framed image is what gets saved, and a project keeps
+    /// it editable. Null when no frame is chosen.
+    /// </summary>
+    public (AnnotationDocument Document, BitmapSource Framed, string ProjectPath)? FrameNewCapture(PixelBuffer image)
+    {
+        if (settings.Current.Editor.NewCaptureFrame is not { } frame)
+        {
+            return null;
+        }
+
+        var document = AnnotationDocument.ForImage(image.Width, image.Height);
+        document.Frame = frame.Normalized();
+        return (document, AnnotationRenderer.Flatten(document, image), NewProjectPath());
+    }
+
+    /// <summary>Writes the project of a framed new capture (see <see cref="FrameNewCapture"/>) and links it to the library item.</summary>
+    public void KeepFramedCapture(PixelBuffer image, AnnotationDocument document, string imagePath, string projectPath, BitmapSource framed)
+    {
+        try
+        {
+            ProjectFile.Save(projectPath, EncodePng(image), document, new ProjectInfo(imagePath, DateTime.UtcNow));
+            library.RecordSave(imagePath, projectPath, framed);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The framed picture is saved; only re-editing the frame is lost.
+            logger.LogWarning(ex, "Could not keep the project of a framed capture");
+        }
+    }
 
     /// <summary>Opens a .grably project (editable annotations) or any image file.</summary>
     public EditorWindow? OpenFile(string path)
@@ -304,6 +336,11 @@ public sealed class EditorService(
     private EditorWindow Show(EditorDocumentSource source)
     {
         var window = ActivatorUtilities.CreateInstance<EditorWindow>(services, source);
+        if (source.Document.SkippedItems > 0)
+        {
+            logger.LogWarning("{Count} annotation(s) of unknown kinds were left out of {Name}", source.Document.SkippedItems, source.DisplayName);
+        }
+
         window.SizeToImage();
         _open.Add(window);
         window.Closed += (_, _) => _open.Remove(window);

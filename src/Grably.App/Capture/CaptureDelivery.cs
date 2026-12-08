@@ -23,12 +23,37 @@ public sealed class CaptureDelivery(
     public string Deliver(CaptureResult capture)
     {
         var options = settings.Current.Screenshot;
-        var bitmap = capture.Image.ToBitmapSource();
+        // With a frame chosen for new captures, the framed picture is the one saved, copied and pinned. A long
+        // scrolling capture is left as it is (a frame would double its memory), and if framing fails the plain
+        // picture is saved: a frame is never worth losing the screenshot.
+        (Grably.Core.Annotations.AnnotationDocument Document, System.Windows.Media.Imaging.BitmapSource Framed, string ProjectPath)? framed = null;
+        if (capture.Kind != CaptureKind.Scrolling)
+        {
+            try
+            {
+                framed = editors.FrameNewCapture(capture.Image);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                logger.LogWarning(ex, "Could not frame the new screenshot; saving it without the frame");
+            }
+        }
+
+        var bitmap = framed?.Framed ?? capture.Image.ToBitmapSource();
+
+        // A framed picture is pinned so the screenshot itself stays where it was taken, the background around it.
+        var pinArea = capture.Area;
+        if (framed is { } f)
+        {
+            var output = f.Document.OutputArea;
+            var view = f.Document.ViewArea;
+            pinArea = new Core.Geometry.PixelRect(capture.Area.X - (view.X - output.X), capture.Area.Y - (view.Y - output.Y), output.Width, output.Height);
+        }
 
         var folder = settings.Current.General.ScreenshotsFolder is { Length: > 0 } custom ? custom : paths.DefaultScreenshotsFolder;
         var context = new NameContext(
             capture.CapturedAt, capture.Source.AppName ?? capture.Source.ProcessName, CaptureNaming.KindWord(capture.Kind),
-            capture.Image.Width, capture.Image.Height);
+            bitmap.PixelWidth, bitmap.PixelHeight); // the size of the file saved
         var path = fileNames.NewPath(folder, options.FileNamePattern, context, ImageOutput.Extension(options.Format));
         ImageOutput.Save(bitmap, path, options.Format, options.JpegQuality);
 
@@ -62,11 +87,16 @@ public sealed class CaptureDelivery(
         }
 
         library.AddCapture(capture, path, bitmap);
+        if (framed is { } kept)
+        {
+            editors.KeepFramedCapture(capture.Image, kept.Document, path, kept.ProjectPath, kept.Framed);
+        }
+
         if (options.PinAfterCapture)
         {
             try
             {
-                pins.Pin(bitmap, capture.Area);
+                pins.Pin(bitmap, pinArea);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -83,7 +113,7 @@ public sealed class CaptureDelivery(
         switch (options.AfterCapture)
         {
             case AfterCaptureAction.OpenEditor:
-                editors.OpenCapture(capture, path);
+                editors.OpenCapture(capture, path, framed?.Document, framed?.ProjectPath);
                 if ((options.CopyToClipboard || options.CopyPath) && !copied)
                 {
                     notifications.Show("The clipboard was busy, so the screenshot was not copied.");
@@ -94,7 +124,7 @@ public sealed class CaptureDelivery(
             case AfterCaptureAction.ShowPreview:
                 var monitor = MonitorService.GetMonitors().FirstOrDefault(m => m.Bounds.Contains(capture.Area.Center))
                     ?? MonitorService.GetMonitors()[0];
-                new CapturePreviewWindow(path, bitmap, monitor.WorkArea, () => editors.OpenCapture(capture, path), () => pins.Pin(bitmap, capture.Area), () => _ = shares.ShareFileAsync(path)).Show();
+                new CapturePreviewWindow(path, bitmap, monitor.WorkArea, () => editors.OpenCapture(capture, path, framed?.Document, framed?.ProjectPath), () => pins.Pin(bitmap, pinArea), () => _ = shares.ShareFileAsync(path)).Show();
                 break;
 
             default:

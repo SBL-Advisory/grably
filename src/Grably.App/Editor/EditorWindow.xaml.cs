@@ -35,6 +35,9 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
         (EditorTool.Step, SymbolRegular.NumberCircle124, "Step number", Key.N),
         (EditorTool.Blur, SymbolRegular.Blur24, "Blur", Key.B),
         (EditorTool.Pixelate, SymbolRegular.Grid24, "Pixelate", Key.X),
+        (EditorTool.Spotlight, SymbolRegular.Flashlight24, "Spotlight", Key.S),
+        (EditorTool.Magnifier, SymbolRegular.ZoomIn24, "Magnifier", Key.M),
+        (EditorTool.Stamp, SymbolRegular.CheckmarkStarburst24, "Stamp", Key.K),
         (EditorTool.Crop, SymbolRegular.Crop24, "Crop", Key.C),
     ];
 
@@ -60,6 +63,7 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
         _settings = settings;
         _editor = new AnnotationEditor(source.Document, settings.Current.Editor.ToolStyles);
         _viewModel = new EditorViewModel(_editor);
+        _viewModel.UseFrameDefaults(settings.Current.Editor.NewCaptureFrame);
         DataContext = _viewModel;
 
         InitializeComponent();
@@ -88,7 +92,7 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
         Closing += OnClosing;
         Closed += (_, _) => RememberToolStyles();
 
-        SizeText.Text = $"{source.Original.Width} × {source.Original.Height} px";
+        UpdateNewCaptureFrameButton();
         OnEditorChanged();
         UpdateTitle();
     }
@@ -102,7 +106,8 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
     {
         var work = SystemParameters.WorkArea;
         var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        var wanted = new Size((_source.Original.Width / dpi) + 120, (_source.Original.Height / dpi) + 230);
+        var output = _editor.Document.OutputArea; // with a frame, the picture and its background
+        var wanted = new Size((output.Width / dpi) + 120, (output.Height / dpi) + 230);
         Width = Math.Clamp(wanted.Width, MinWidth, work.Width * 0.9);
         Height = Math.Clamp(wanted.Height, MinHeight, work.Height * 0.9);
     }
@@ -117,7 +122,7 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
             {
                 Content = new SymbolIcon { Symbol = icon, FontSize = 18 },
                 ToolTip = $"{name} ({key})",
-                Margin = new Thickness(0, 0, 4, 0),
+                Margin = new Thickness(0, 0, 4, 4),
                 Width = 40,
                 Height = 40,
                 Focusable = false,
@@ -143,6 +148,24 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
             ? Visibility.Visible
             : Visibility.Collapsed;
         UpdateZoomText();
+        UpdateSizeText();
+        if (IsInitialized && NewCaptureFrameButton is not null)
+        {
+            UpdateNewCaptureFrameButton();
+        }
+    }
+
+    /// <summary>The size of what Save writes (the crop plus any frame), and a note when annotations were skipped.</summary>
+    private void UpdateSizeText()
+    {
+        var output = _editor.Document.OutputArea;
+        var text = $"{output.Width} × {output.Height} px";
+        if (_source.Document.SkippedItems > 0)
+        {
+            text += $" · {_source.Document.SkippedItems} annotation(s) made by a newer Grably are not shown, and saving here drops them";
+        }
+
+        SizeText.Text = text;
     }
 
     private void UpdateTitle()
@@ -610,6 +633,35 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
     }
 
     // ------------------------------------------------------------------------------------------------- toolbar events
+
+    private void FramePreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: FramePreset preset })
+        {
+            _viewModel.ApplyPreset(preset.Style);
+            UpdateNewCaptureFrameButton();
+        }
+    }
+
+    /// <summary>Makes this frame the one new captures get, or stops giving them one when it already is.</summary>
+    private void NewCaptureFrame_Click(object sender, RoutedEventArgs e)
+    {
+        var settings = _settings.Current;
+        var frame = _viewModel.FrameOn ? _viewModel.CurrentFrame().Normalized() : null;
+        settings.Editor.NewCaptureFrame = settings.Editor.NewCaptureFrame is { } current && current == frame ? null : frame;
+        _settings.Save(settings);
+        UpdateNewCaptureFrameButton();
+    }
+
+    private void UpdateNewCaptureFrameButton()
+    {
+        var current = _settings.Current.Editor.NewCaptureFrame;
+        var frame = _viewModel.FrameOn ? _viewModel.CurrentFrame().Normalized() : null;
+        NewCaptureFrameButton.Content = current is not null && current == frame ? "Stop using for new captures"
+            : current is not null && frame is null ? "New captures: no background"
+            : "Use for new captures";
+        NewCaptureFrameButton.IsEnabled = current is not null || frame is not null; // otherwise it would change nothing
+    }
 
     private void Undo_Click(object sender, RoutedEventArgs e) => _editor.Undo();
 

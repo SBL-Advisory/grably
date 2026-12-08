@@ -87,6 +87,177 @@ public sealed partial class EditorViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsDirty { get; set; }
 
+    // ------------------------------------------------------------------------------------------------- new tools
+
+    public IReadOnlyList<KeyValuePair<StampKind, string>> StampKinds { get; } =
+    [
+        new(StampKind.Tick, "Tick"), new(StampKind.Cross, "Cross"), new(StampKind.Question, "Question mark"),
+        new(StampKind.Exclamation, "Exclamation mark"), new(StampKind.Star, "Star"), new(StampKind.Heart, "Heart"),
+        new(StampKind.Approved, "APPROVED"), new(StampKind.Rejected, "REJECTED"), new(StampKind.Draft, "DRAFT"),
+        new(StampKind.Important, "IMPORTANT"),
+    ];
+
+    [ObservableProperty]
+    public partial bool ShowStamp { get; set; }
+
+    [ObservableProperty]
+    public partial StampKind StampKind { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowZoom { get; set; }
+
+    [ObservableProperty]
+    public partial double MagnifierZoom { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowSpotlight { get; set; }
+
+    [ObservableProperty]
+    public partial bool SpotlightRound { get; set; }
+
+    [ObservableProperty]
+    public partial double SpotlightDim { get; set; }
+
+    partial void OnStampKindChanged(StampKind value)
+    {
+        if (!_syncing)
+        {
+            _editor.SetStampKind(value);
+        }
+    }
+
+    partial void OnMagnifierZoomChanged(double value)
+    {
+        if (!_syncing)
+        {
+            _editor.SetMagnifierZoom(Math.Round(value, 1));
+        }
+    }
+
+    partial void OnSpotlightRoundChanged(bool value)
+    {
+        if (!_syncing)
+        {
+            _editor.SetSpotlight(value, SpotlightDim);
+        }
+    }
+
+    partial void OnSpotlightDimChanged(double value)
+    {
+        if (!_syncing)
+        {
+            _editor.SetSpotlight(SpotlightRound, Math.Round(value, 2));
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------- beautify
+
+    public IReadOnlyList<FramePreset> FramePresets { get; } =
+        [.. FrameStyle.Presets.Select(p => new FramePreset(p.Name, p.Style))];
+
+    public IReadOnlyList<KeyValuePair<WatermarkCorner, string>> WatermarkCorners { get; } =
+    [
+        new(WatermarkCorner.BottomRight, "Bottom right"), new(WatermarkCorner.BottomLeft, "Bottom left"),
+        new(WatermarkCorner.TopRight, "Top right"), new(WatermarkCorner.TopLeft, "Top left"),
+    ];
+
+    /// <summary>The Beautify panel is open.</summary>
+    [ObservableProperty]
+    public partial bool ShowBeautify { get; set; }
+
+    /// <summary>The picture has a frame.</summary>
+    [ObservableProperty]
+    public partial bool FrameOn { get; set; }
+
+    [ObservableProperty]
+    public partial double FramePadding { get; set; } = 64;
+
+    [ObservableProperty]
+    public partial double FrameCorner { get; set; } = 12;
+
+    [ObservableProperty]
+    public partial bool FrameShadow { get; set; } = true;
+
+    [ObservableProperty]
+    public partial string FrameWatermark { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial WatermarkCorner FrameWatermarkCorner { get; set; }
+
+    /// <summary>The background colours of the frame being edited (from the last preset chosen).</summary>
+    private FrameStyle _frameColours = new();
+
+    /// <summary>Gives the picture a frame with a preset's background, keeping the size, corners and watermark.</summary>
+    public void ApplyPreset(FrameStyle preset)
+    {
+        _frameColours = preset;
+        if (FrameOn)
+        {
+            ApplyFrame("background");
+        }
+        else
+        {
+            FrameOn = true; // applies through OnFrameOnChanged
+        }
+    }
+
+    /// <summary>The frame the panel describes.</summary>
+    public FrameStyle CurrentFrame() => _frameColours with
+    {
+        Padding = (int)Math.Round(FramePadding),
+        CornerRadius = Math.Round(FrameCorner),
+        Shadow = FrameShadow,
+        Watermark = FrameWatermark,
+        WatermarkCorner = FrameWatermarkCorner,
+    };
+
+    /// <summary>
+    /// Starts the panel from a saved frame (the one used for new captures) when the picture has none, so turning
+    /// Background on gives that look. Changes nothing in the document.
+    /// </summary>
+    public void UseFrameDefaults(FrameStyle? frame)
+    {
+        if (frame is null || _editor.Document.Frame is not null)
+        {
+            return;
+        }
+
+        _syncing = true;
+        try
+        {
+            _frameColours = frame;
+            FramePadding = frame.Padding;
+            FrameCorner = frame.CornerRadius;
+            FrameShadow = frame.Shadow;
+            FrameWatermark = frame.Watermark ?? string.Empty;
+            FrameWatermarkCorner = frame.WatermarkCorner;
+        }
+        finally
+        {
+            _syncing = false;
+        }
+    }
+
+    partial void OnFrameOnChanged(bool value) => ApplyFrame("on");
+
+    partial void OnFramePaddingChanged(double value) => ApplyFrame("padding");
+
+    partial void OnFrameCornerChanged(double value) => ApplyFrame("corner");
+
+    partial void OnFrameShadowChanged(bool value) => ApplyFrame("shadow");
+
+    partial void OnFrameWatermarkChanged(string value) => ApplyFrame("watermark");
+
+    partial void OnFrameWatermarkCornerChanged(WatermarkCorner value) => ApplyFrame("watermarkcorner");
+
+    private void ApplyFrame(string part)
+    {
+        if (!_syncing)
+        {
+            _editor.SetFrame(FrameOn ? CurrentFrame() : null, part);
+        }
+    }
+
     public void SetColor(Color color)
     {
         StrokeColor = color;
@@ -177,15 +348,41 @@ public sealed partial class EditorViewModel : ObservableObject
                 StepItem => EditorTool.Step,
                 RedactItem { Mode: RedactMode.Blur } => EditorTool.Blur,
                 RedactItem => EditorTool.Pixelate,
+                SpotlightItem => EditorTool.Spotlight,
+                MagnifierItem => EditorTool.Magnifier,
+                StampItem => EditorTool.Stamp,
                 _ => _editor.Tool,
             };
-            ShowColor = kind is not (EditorTool.Blur or EditorTool.Pixelate or EditorTool.Crop);
+            ShowColor = kind is not (EditorTool.Blur or EditorTool.Pixelate or EditorTool.Crop or EditorTool.Spotlight);
             ShowThickness = kind is EditorTool.Arrow or EditorTool.Line or EditorTool.Rectangle or EditorTool.Ellipse
-                or EditorTool.Pen or EditorTool.Highlighter or EditorTool.Select;
+                or EditorTool.Pen or EditorTool.Highlighter or EditorTool.Select or EditorTool.Magnifier;
             ShowFill = kind is EditorTool.Rectangle or EditorTool.Ellipse;
             ShowFontSize = kind is EditorTool.Text or EditorTool.Step;
             ShowStrength = _editor.Selected is RedactItem;
             Strength = _editor.Selected is RedactItem redact ? redact.Strength : 8;
+
+            ShowStamp = kind == EditorTool.Stamp;
+            StampKind = _editor.Selected is StampItem stamp ? stamp.Kind : _editor.StampKind;
+            ShowZoom = kind == EditorTool.Magnifier;
+            MagnifierZoom = _editor.Selected is MagnifierItem lens ? lens.Zoom : _editor.MagnifierZoom;
+            ShowSpotlight = kind == EditorTool.Spotlight;
+            SpotlightRound = _editor.Selected is SpotlightItem spot ? spot.Round : _editor.SpotlightRound;
+            SpotlightDim = _editor.Selected is SpotlightItem dimmed ? dimmed.Dim : _editor.SpotlightDim;
+
+            if (_editor.Document.Frame is { } frame)
+            {
+                _frameColours = frame;
+                FrameOn = true;
+                FramePadding = frame.Padding;
+                FrameCorner = frame.CornerRadius;
+                FrameShadow = frame.Shadow;
+                FrameWatermark = frame.Watermark ?? string.Empty;
+                FrameWatermarkCorner = frame.WatermarkCorner;
+            }
+            else
+            {
+                FrameOn = false;
+            }
 
             HasSelection = _editor.Selected is not null;
             CanUndo = _editor.History.CanUndo;
@@ -196,5 +393,21 @@ public sealed partial class EditorViewModel : ObservableObject
         {
             _syncing = false;
         }
+    }
+}
+
+/// <summary>A background in the Beautify panel: its name and a brush to show it.</summary>
+public sealed record FramePreset(string Name, FrameStyle Style)
+{
+    public Brush Swatch { get; } = Make(Style);
+
+    private static Brush Make(FrameStyle style)
+    {
+        var from = AnnotationRenderer.ToColor(style.Background);
+        Brush brush = style.BackgroundEnd is { } end
+            ? new LinearGradientBrush(from, AnnotationRenderer.ToColor(end), 45)
+            : new SolidColorBrush(from);
+        brush.Freeze();
+        return brush;
     }
 }

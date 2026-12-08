@@ -18,41 +18,111 @@ public sealed class AnnotationRenderer(PixelBuffer image)
     private static readonly Color ShadowColor = Color.FromArgb(0x22, 0, 0, 0);
     private readonly Dictionary<string, (string Key, BitmapSource Bitmap)> _redactions = [];
 
-    /// <summary>Renders the document over the image, cropped to its view area, at one pixel per image pixel.</summary>
+    // The scene being drawn: the part of the image shown, the clip of a framed picture (null without a frame) and
+    // the redactions, which a magnifier must also apply so it never shows what they hide.
+    private PixelRect _picture;
+    private Geometry? _frameClip;
+    private IReadOnlyList<RedactItem> _sceneRedactions = [];
+
+    /// <summary>
+    /// Renders the document over the image, cropped to its view area and with its frame around it, at one pixel per
+    /// image pixel.
+    /// </summary>
     public static BitmapSource Flatten(AnnotationDocument document, PixelBuffer image)
     {
-        var view = document.ViewArea.Intersect(new PixelRect(0, 0, image.Width, image.Height));
-        if (view.IsEmpty)
+        var picture = document.ViewArea.Intersect(new PixelRect(0, 0, image.Width, image.Height));
+        if (picture.IsEmpty)
         {
-            view = new PixelRect(0, 0, image.Width, image.Height);
+            picture = new PixelRect(0, 0, image.Width, image.Height);
         }
 
+        var padding = document.Frame?.Normalized().Padding ?? 0;
+        var output = new PixelRect(picture.X - padding, picture.Y - padding, picture.Width + (2 * padding), picture.Height + (2 * padding));
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
-            dc.PushTransform(new TranslateTransform(-view.X, -view.Y));
-            dc.DrawImage(image.ToBitmapSource(), new Rect(0, 0, image.Width, image.Height));
-            var renderer = new AnnotationRenderer(image);
-            foreach (var item in document.Items)
-            {
-                renderer.Draw(dc, item);
-            }
-
+            dc.PushTransform(new TranslateTransform(-output.X, -output.Y));
+            new AnnotationRenderer(image).DrawScene(dc, document, image.ToBitmapSource(), picture, withFrame: true, hidden: null);
             dc.Pop();
         }
 
-        var bitmap = new RenderTargetBitmap(view.Width, view.Height, 96, 96, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(output.Width, output.Height, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);
         bitmap.Freeze();
         return bitmap;
     }
 
+    /// <summary>
+    /// Draws a document: its frame (when <paramref name="withFrame"/>), the image within <paramref name="picture"/>,
+    /// then the items from the bottom up, with every spotlight's dimmed layer at the place of the lowest spotlight.
+    /// </summary>
+    /// <param name="picture">The part of the image shown: the view area, or the whole image while cropping.</param>
+    /// <param name="hidden">An item not to draw (the text being edited in its box).</param>
+    public void DrawScene(
+        DrawingContext dc, AnnotationDocument document, BitmapSource bitmap, PixelRect picture, bool withFrame, AnnotationItem? hidden,
+        double pixelsPerDip = 1)
+    {
+        var frame = withFrame ? document.Frame?.Normalized() : null;
+        var area = new Rect(picture.X, picture.Y, picture.Width, picture.Height);
+        Geometry clip = frame is { CornerRadius: > 0 } ? new RectangleGeometry(area, frame.CornerRadius, frame.CornerRadius) : new RectangleGeometry(area);
+        clip.Freeze();
+        if (frame is not null)
+        {
+            DrawFrame(dc, frame, area);
+        }
+
+        dc.PushClip(clip);
+        dc.DrawImage(bitmap, new Rect(0, 0, bitmap.PixelWidth, bitmap.PixelHeight));
+        dc.Pop();
+
+        _picture = picture;
+        _frameClip = frame is null ? null : clip;
+        _sceneRedactions = [.. document.Items.OfType<RedactItem>()];
+        var spotlights = document.Items.OfType<SpotlightItem>().ToList();
+        var dimmed = false;
+        foreach (var item in document.Items)
+        {
+            if (item is SpotlightItem)
+            {
+                if (!dimmed)
+                {
+                    DrawSpotlights(dc, spotlights, clip);
+                    dimmed = true;
+                }
+
+                continue;
+            }
+
+            if (item != hidden)
+            {
+                Draw(dc, item, pixelsPerDip);
+            }
+        }
+
+        if (frame?.Watermark?.Trim() is { Length: > 0 } watermark)
+        {
+            DrawWatermark(dc, frame, area, watermark, pixelsPerDip);
+        }
+    }
+
     /// <param name="pixelsPerDip">For text shaping; 1 for exports, the screen DPI scale on screen.</param>
-    public void Draw(DrawingContext dc, AnnotationItem item, double pixelsPerDip = 1)
+    private void Draw(DrawingContext dc, AnnotationItem item, double pixelsPerDip)
     {
         if (item is RedactItem redact)
         {
-            DrawRedaction(dc, redact); // always fully opaque: a see-through blur would reveal what it hides
+            // Always fully opaque: a see-through blur would reveal what it hides. With a frame it stays inside the
+            // picture, so pixels beyond a crop never show up blurred in the padding.
+            if (_frameClip is not null)
+            {
+                dc.PushClip(_frameClip);
+            }
+
+            DrawRedaction(dc, redact);
+            if (_frameClip is not null)
+            {
+                dc.Pop();
+            }
+
             return;
         }
 
@@ -70,7 +140,14 @@ public sealed class AnnotationRenderer(PixelBuffer image)
                 }
             }
 
-            DrawBody(dc, item, null, pixelsPerDip);
+            if (item is MagnifierItem lens)
+            {
+                DrawMagnifier(dc, lens);
+            }
+            else
+            {
+                DrawBody(dc, item, null, pixelsPerDip);
+            }
         }
         finally
         {
@@ -131,6 +208,14 @@ public sealed class AnnotationRenderer(PixelBuffer image)
 
             case StepItem step:
                 DrawStep(dc, step, stroke, shadow is not null, pixelsPerDip);
+                break;
+
+            case MagnifierItem lens:
+                dc.DrawEllipse(stroke, null, new Point(lens.Rect.Center.X, lens.Rect.Center.Y), lens.Rect.Width / 2, lens.Rect.Height / 2); // its shadow
+                break;
+
+            case StampItem stamp:
+                StampRenderer.Draw(dc, stamp, stroke, shadow is not null, pixelsPerDip);
                 break;
         }
     }
@@ -282,6 +367,148 @@ public sealed class AnnotationRenderer(PixelBuffer image)
             Brushes.White,
             pixelsPerDip);
         dc.DrawText(number, new Point(centre.X - (number.Width / 2), centre.Y - (number.Height / 2)));
+    }
+
+    /// <summary>The background over the whole output, then a soft shadow under the picture.</summary>
+    private static void DrawFrame(DrawingContext dc, FrameStyle frame, Rect picture)
+    {
+        var output = Rect.Inflate(picture, frame.Padding, frame.Padding);
+        Brush background = frame.BackgroundEnd is { } end
+            ? new LinearGradientBrush(ToColor(frame.Background), ToColor(end), new Point(0, 0), new Point(1, 1))
+            : new SolidColorBrush(ToColor(frame.Background));
+        background.Freeze();
+        dc.DrawRectangle(background, null, output);
+
+        if (frame.Shadow && frame.Padding > 0)
+        {
+            // Layers that grow and fade, a little below the picture: a soft drop shadow without a bitmap effect.
+            var reach = Math.Clamp(frame.Padding * 0.45, 4, 40);
+            const int layers = 10;
+            for (var i = layers; i >= 1; i--)
+            {
+                var grow = reach * i / layers;
+                var layer = Rect.Inflate(picture, grow, grow);
+                layer.Offset(0, reach * 0.35);
+                var brush = Freeze(new SolidColorBrush(Color.FromArgb((byte)(3 + (2 * (layers - i))), 0, 0, 0)));
+                dc.DrawRoundedRectangle(brush, null, layer, frame.CornerRadius + grow, frame.CornerRadius + grow);
+            }
+        }
+    }
+
+    private static void DrawWatermark(DrawingContext dc, FrameStyle frame, Rect picture, string watermark, double pixelsPerDip)
+    {
+        if (frame.Padding < 12)
+        {
+            return; // no room outside the picture
+        }
+
+        // Light text on a dark background and dark on a light one, judged by the background's middle.
+        var background = frame.BackgroundEnd is { } end
+            ? new Rgba((byte)((frame.Background.R + end.R) / 2), (byte)((frame.Background.G + end.G) / 2), (byte)((frame.Background.B + end.B) / 2))
+            : frame.Background;
+        var light = (0.2126 * background.R) + (0.7152 * background.G) + (0.0722 * background.B) > 150;
+        var brush = Freeze(new SolidColorBrush(light ? Color.FromArgb(0xB0, 0x14, 0x1A, 0x2E) : Color.FromArgb(0xD0, 0xFF, 0xFF, 0xFF)));
+        var size = Math.Clamp(frame.Padding * 0.3, 9, 28);
+        var text = new FormattedText(
+            watermark, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), size, brush, pixelsPerDip)
+        {
+            MaxTextWidth = Math.Max(1, picture.Width + frame.Padding),
+            MaxLineCount = 1,
+            Trimming = TextTrimming.CharacterEllipsis,
+        };
+        var output = Rect.Inflate(picture, frame.Padding, frame.Padding);
+        var inset = (frame.Padding - text.Height) / 2;
+        var left = frame.WatermarkCorner is WatermarkCorner.BottomLeft or WatermarkCorner.TopLeft;
+        var top = frame.WatermarkCorner is WatermarkCorner.TopLeft or WatermarkCorner.TopRight;
+        var x = left ? output.Left + frame.Padding : output.Right - frame.Padding - text.WidthIncludingTrailingWhitespace;
+        var y = top ? output.Top + inset : output.Bottom - frame.Padding + inset;
+        dc.DrawText(text, new Point(x, y));
+    }
+
+    /// <summary>One dimmed layer over <paramref name="area"/> with a bright hole for every spotlight.</summary>
+    private static void DrawSpotlights(DrawingContext dc, IReadOnlyList<SpotlightItem> spotlights, Geometry area)
+    {
+        if (spotlights.Count == 0)
+        {
+            return;
+        }
+
+        Geometry holes = Geometry.Empty;
+        foreach (var spotlight in spotlights.Where(s => !s.Rect.IsEmpty))
+        {
+            var r = ToRect(spotlight.Rect);
+            var radius = Math.Min(12, Math.Min(r.Width, r.Height) / 2);
+            Geometry hole = spotlight.Round ? new EllipseGeometry(r) : new RectangleGeometry(r, radius, radius);
+            holes = new CombinedGeometry(GeometryCombineMode.Union, holes, hole);
+        }
+
+        var dim = Geometry.Combine(area, holes, GeometryCombineMode.Exclude, null);
+        dim.Freeze();
+        var darkness = Math.Clamp(spotlights.Max(s => s.Dim), 0, 0.95);
+        dc.DrawGeometry(Freeze(new SolidColorBrush(Color.FromArgb((byte)(darkness * 255), 0, 0, 0))), null, dim);
+    }
+
+    /// <summary>
+    /// The pixels under the lens's centre, enlarged and kept sharp, in a ring of the item's colour. Only the part of
+    /// the image shown is used (never what a crop removed), and redactions are drawn into the lens too.
+    /// </summary>
+    private void DrawMagnifier(DrawingContext dc, MagnifierItem lens)
+    {
+        var r = ToRect(lens.Rect);
+        if (r.Width < 1 || r.Height < 1)
+        {
+            return;
+        }
+
+        var zoom = Math.Clamp(lens.Zoom, MagnifierItem.MinZoom, MagnifierItem.MaxZoom);
+        var c = lens.Rect.Center;
+        var source = ToPixelRect(new RectD(c.X - (r.Width / zoom / 2), c.Y - (r.Height / zoom / 2), r.Width / zoom, r.Height / zoom));
+        var inside = source.Intersect(_picture).Intersect(new PixelRect(0, 0, image.Width, image.Height));
+        var lensShape = new EllipseGeometry(r);
+        lensShape.Freeze();
+        dc.DrawGeometry(Brushes.White, null, lensShape); // where the lens reaches past the image
+        if (!inside.IsEmpty)
+        {
+            var key = $"lens|{inside}";
+            if (!_redactions.TryGetValue(lens.Id, out var cached) || cached.Key != key)
+            {
+                cached = (key, image.Crop(inside).ToBitmapSource());
+                _redactions[lens.Id] = cached;
+            }
+
+            // The part of the lens the image covers, at the same scale.
+            var scaleX = r.Width / source.Width;
+            var scaleY = r.Height / source.Height;
+            var target = new Rect(r.X + ((inside.X - source.X) * scaleX), r.Y + ((inside.Y - source.Y) * scaleY), inside.Width * scaleX, inside.Height * scaleY);
+            var pixels = new DrawingGroup();
+            RenderOptions.SetBitmapScalingMode(pixels, BitmapScalingMode.NearestNeighbor);
+            pixels.Children.Add(new ImageDrawing(cached.Bitmap, target));
+            dc.PushClip(lensShape);
+            dc.DrawDrawing(pixels);
+
+            // Redactions under the lens, enlarged the same way and kept to the pixels shown.
+            var hidden = _sceneRedactions.Where(x => ToPixelRect(x.Rect).Intersect(inside) is { IsEmpty: false }).ToList();
+            if (hidden.Count > 0)
+            {
+                var shown = new RectangleGeometry(target);
+                shown.Freeze();
+                dc.PushClip(shown);
+                dc.PushTransform(new MatrixTransform(scaleX, 0, 0, scaleY, r.X - (source.X * scaleX), r.Y - (source.Y * scaleY)));
+                foreach (var redact in hidden)
+                {
+                    DrawRedaction(dc, redact);
+                }
+
+                dc.Pop();
+                dc.Pop();
+            }
+
+            dc.Pop();
+        }
+
+        var ring = Freeze(new SolidColorBrush(ToColor(lens.Style.Stroke)));
+        dc.DrawGeometry(null, StrokePen(ring, Math.Max(1, lens.Style.Thickness)), lensShape);
     }
 
     private void DrawRedaction(DrawingContext dc, RedactItem redact)

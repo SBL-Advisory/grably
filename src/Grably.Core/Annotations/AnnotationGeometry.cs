@@ -80,7 +80,24 @@ public static class AnnotationGeometry
             case StepItem step:
                 return p.DistanceTo(step.Center) <= step.Radius + tolerance;
 
-            default: // text and redaction: the whole box
+            case SpotlightItem spotlight:
+            {
+                // Only its edge: a spotlight usually lies over what it highlights, which must stay clickable.
+                var band = tolerance + 4;
+                return spotlight.Rect.Inflate(band).Contains(p) && !spotlight.Rect.Inflate(-band).Contains(p);
+            }
+
+            case MagnifierItem lens:
+            {
+                var r = lens.Rect.Inflate(reach);
+                var rx = Math.Max(r.Width / 2, 0.5);
+                var ry = Math.Max(r.Height / 2, 0.5);
+                var nx = (p.X - r.Center.X) / rx;
+                var ny = (p.Y - r.Center.Y) / ry;
+                return (nx * nx) + (ny * ny) <= 1;
+            }
+
+            default: // text, redaction and stamp: the whole box
                 return item.Bounds.Inflate(tolerance).Contains(p);
         }
     }
@@ -191,7 +208,16 @@ public static class AnnotationGeometry
                 }
 
                 var resized = RectD.FromPoints(new(left, top), new(right, bottom));
-                if (constrain && handle is Handle.TopLeft or Handle.TopRight or Handle.BottomLeft or Handle.BottomRight)
+                var alwaysSquare = item is MagnifierItem or StampItem { IsLabel: false }; // created square, kept square
+                if (alwaysSquare && handle is Handle.Left or Handle.Right or Handle.Top or Handle.Bottom)
+                {
+                    // A side handle sets the size; the shape stays centred across the other way.
+                    var side = handle is Handle.Left or Handle.Right ? resized.Width : resized.Height;
+                    resized = handle is Handle.Left or Handle.Right
+                        ? new RectD(resized.X, r.Center.Y - (side / 2), side, side)
+                        : new RectD(r.Center.X - (side / 2), resized.Y, side, side);
+                }
+                else if ((constrain || alwaysSquare) && handle is Handle.TopLeft or Handle.TopRight or Handle.BottomLeft or Handle.BottomRight)
                 {
                     var anchor = new PointD(
                         handle is Handle.TopLeft or Handle.BottomLeft ? r.Right : r.X,

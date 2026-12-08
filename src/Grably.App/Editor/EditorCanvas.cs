@@ -58,8 +58,13 @@ public sealed class EditorCanvas : FrameworkElement
     /// <summary>DIPs per image pixel.</summary>
     public double Scale => _zoom / DpiScale;
 
-    /// <summary>The image area currently shown: the whole image while cropping, otherwise the crop.</summary>
+    /// <summary>The area shown, in image pixels: the whole image while cropping, otherwise the crop and its frame.</summary>
     public PixelRect View => _editor.Tool == EditorTool.Crop
+        ? new PixelRect(0, 0, _editor.Document.Width, _editor.Document.Height)
+        : _editor.Document.OutputArea;
+
+    /// <summary>The part of the image shown: the whole image while cropping, otherwise the crop.</summary>
+    private PixelRect Picture => _editor.Tool == EditorTool.Crop
         ? new PixelRect(0, 0, _editor.Document.Width, _editor.Document.Height)
         : _editor.Document.ViewArea;
 
@@ -85,15 +90,8 @@ public sealed class EditorCanvas : FrameworkElement
         dc.PushTransform(new ScaleTransform(s, s));
         dc.PushTransform(new TranslateTransform(-view.X, -view.Y));
 
-        dc.DrawImage(_image, new Rect(0, 0, _image.PixelWidth, _image.PixelHeight));
         _renderer.ForgetRemoved(_editor.Document.Items);
-        foreach (var item in _editor.Document.Items)
-        {
-            if (item != _editor.EditingText)
-            {
-                _renderer.Draw(dc, item, DpiScale * _zoom);
-            }
-        }
+        _renderer.DrawScene(dc, _editor.Document, _image, Picture, withFrame: _editor.Tool != EditorTool.Crop, _editor.EditingText, DpiScale * _zoom);
 
         if (_editor.Tool == EditorTool.Crop)
         {

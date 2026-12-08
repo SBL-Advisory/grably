@@ -331,4 +331,103 @@ public class AnnotationEditorTests
         editor.Redo();
         Assert.Single(editor.Document.Items);
     }
+
+    [Fact]
+    public void A_click_with_the_stamp_tool_places_a_stamp_of_its_own_size()
+    {
+        var editor = NewEditor();
+        editor.Tool = EditorTool.Stamp;
+        editor.SetStampKind(StampKind.Approved);
+
+        editor.Press(new(400, 300), EditModifiers.None);
+        editor.Release(new(400, 300), EditModifiers.None);
+
+        var stamp = Assert.IsType<StampItem>(Assert.Single(editor.Document.Items));
+        Assert.Equal(StampKind.Approved, stamp.Kind);
+        Assert.Equal(new RectD(280, 258, 240, 84), stamp.Rect); // centred on the click
+    }
+
+    [Fact]
+    public void A_magnifier_is_always_round()
+    {
+        var editor = NewEditor();
+        editor.Tool = EditorTool.Magnifier;
+        editor.SetMagnifierZoom(3);
+
+        Drag(editor, new(100, 100), new(300, 160));
+
+        var lens = Assert.IsType<MagnifierItem>(Assert.Single(editor.Document.Items));
+        Assert.Equal(lens.Rect.Width, lens.Rect.Height);
+        Assert.Equal(3, lens.Zoom);
+    }
+
+    [Fact]
+    public void Choosing_a_stamp_changes_the_selected_one_in_one_undo_step()
+    {
+        var editor = NewEditor();
+        editor.Tool = EditorTool.Stamp;
+        Drag(editor, new(100, 100), new(200, 200));
+        var stamp = Assert.IsType<StampItem>(editor.Selected);
+        var before = stamp.Kind;
+
+        editor.SetStampKind(StampKind.Heart);
+        Assert.Equal(StampKind.Heart, ((StampItem)editor.Document.Items[0]).Kind);
+
+        editor.Undo();
+        Assert.Equal(before, ((StampItem)editor.Document.Items[0]).Kind);
+    }
+
+    [Fact]
+    public void Changes_to_one_part_of_the_frame_merge_into_one_undo_step()
+    {
+        var editor = NewEditor();
+
+        editor.SetFrame(new FrameStyle(), "on");
+        editor.SetFrame(new FrameStyle { Padding = 10 }, "padding");
+        editor.SetFrame(new FrameStyle { Padding = 20 }, "padding");
+        editor.SetFrame(new FrameStyle { Padding = 30 }, "padding"); // one slider drag
+        Assert.Equal(30, editor.Document.Frame?.Padding);
+
+        editor.Undo();
+        Assert.Equal(new FrameStyle().Padding, editor.Document.Frame?.Padding);
+        editor.Undo();
+        Assert.Null(editor.Document.Frame);
+        Assert.False(editor.History.CanUndo);
+    }
+
+    [Fact]
+    public void A_clicked_stamp_fits_a_small_picture()
+    {
+        var editor = new AnnotationEditor(AnnotationDocument.ForImage(200, 100));
+        editor.Tool = EditorTool.Stamp;
+        editor.SetStampKind(StampKind.Approved);
+
+        editor.Press(new(100, 50), EditModifiers.None);
+        editor.Release(new(100, 50), EditModifiers.None);
+
+        var stamp = Assert.IsType<StampItem>(Assert.Single(editor.Document.Items));
+        Assert.True(stamp.Rect.Width <= 50.001, $"stamp was {stamp.Rect.Width} wide");
+        Assert.Equal(240.0 / 84, stamp.Rect.Width / stamp.Rect.Height, 3);
+    }
+
+    [Fact]
+    public void A_lens_stays_round_when_a_side_handle_is_dragged()
+    {
+        var lens = new MagnifierItem { Rect = new(100, 100, 100, 100) };
+        var original = (MagnifierItem)AnnotationJson.Clone(lens);
+
+        AnnotationGeometry.Drag(lens, original, Handle.Right, new(200, 150), new(260, 150), constrain: false);
+
+        Assert.Equal(new RectD(100, 70, 160, 160), lens.Rect);
+    }
+
+    [Fact]
+    public void Items_inside_a_spotlight_stay_clickable()
+    {
+        var arrow = new LineItem { Start = new(120, 150), End = new(180, 150) };
+        var spotlight = new SpotlightItem { Rect = new(100, 100, 100, 100) };
+
+        Assert.Same(arrow, AnnotationGeometry.TopmostAt([arrow, spotlight], new(150, 150), 4));
+        Assert.Same(spotlight, AnnotationGeometry.TopmostAt([arrow, spotlight], new(100, 130), 4)); // its edge
+    }
 }
