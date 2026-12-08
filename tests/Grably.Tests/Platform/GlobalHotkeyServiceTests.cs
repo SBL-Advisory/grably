@@ -99,6 +99,29 @@ public class GlobalHotkeyServiceTests
     }
 
     [Fact]
+    public async Task Temporary_uses_of_one_key_stack_and_the_newest_gets_it()
+    {
+        using var hotkeys = new GlobalHotkeyService();
+        var calls = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var pressed = new SemaphoreSlim(0);
+
+        var first = hotkeys.RegisterTemporary(OtherGesture, () => { calls.Enqueue("first"); pressed.Release(); });
+        var second = hotkeys.RegisterTemporary(OtherGesture, () => { calls.Enqueue("second"); pressed.Release(); });
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+
+        InputSimulator.SendGesture(OtherGesture);
+        Assert.True(await pressed.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+        second.Dispose();
+        InputSimulator.SendGesture(OtherGesture);
+        Assert.True(await pressed.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+        Assert.Equal(["second", "first"], calls);
+
+        first.Dispose();
+        Assert.True(hotkeys.Register(HotkeyAction.PauseRecording, OtherGesture).Succeeded); // released when both are gone
+    }
+
+    [Fact]
     public void Calls_after_dispose_throw()
     {
         var hotkeys = new GlobalHotkeyService();

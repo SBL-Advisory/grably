@@ -77,6 +77,16 @@ internal sealed class WebcamBubble : Window
         Closed += (_, _) => _timer.Stop();
     }
 
+    /// <summary>Puts the bubble back on top of Grably's other topmost windows, where it is.</summary>
+    public void BringToFront()
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle != 0 && WindowActions.Bounds(handle) is { } bounds)
+        {
+            ScreenPointer.PlaceTopmost(handle, bounds);
+        }
+    }
+
     /// <summary>Where the bubble is on screen in physical pixels, for the compositor (any thread).</summary>
     public PixelRect? ScreenRect => _screenRect?.Value;
 

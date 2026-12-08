@@ -65,6 +65,9 @@ public sealed class AppCommands(
             case HotkeyAction.StepCapture:
                 StepCapture();
                 break;
+            case HotkeyAction.ToggleDraw:
+                services.GetRequiredService<Recording.RecordingController>().ToggleDraw();
+                break;
             default:
                 logger.LogWarning("No command for hotkey action {Action}", action);
                 break;

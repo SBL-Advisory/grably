@@ -232,8 +232,8 @@ internal static class RecordingCommands
     }
 
     /// <summary>
-    /// exclusion-test: shows two magenta squares (a layered WPF window like the control bar, and an opaque one),
-    /// excluded from capture, then checks they are absent from a Windows.Graphics.Capture recording and from a GDI
+    /// exclusion-test: shows two magenta squares (a layered WPF window like the control bar, and an opaque one) and
+    /// Grably's drawing surface with a thick magenta stroke on it, all excluded from capture, then checks they are absent from a Windows.Graphics.Capture recording and from a GDI
     /// screenshot of the same area.
     /// </summary>
     public static int ExclusionTest(string[] args)
@@ -242,7 +242,9 @@ internal static class RecordingCommands
         var area = new PixelRect(monitor.Bounds.X + 100, monitor.Bounds.Y + 100, 640, 320);
         var layered = new PixelRect(area.X + 40, area.Y + 60, 200, 200);
         var opaque = new PixelRect(area.X + 380, area.Y + 60, 200, 200);
+        var drawn = new PixelRect(area.X + 40, area.Y + 270, 560, 40); // the drawing surface, below the squares
         using var shown = new ManualResetEventSlim();
+        App.Recording.DrawingSurface? surface = null;
         var ui = new Thread(() =>
         {
             System.Windows.Window Square(PixelRect at, bool transparent)
@@ -271,6 +273,12 @@ internal static class RecordingCommands
 
             var a = Square(layered, transparent: true);
             var b = Square(opaque, transparent: false);
+            var drawings = new Core.Recording.DrawTimeline();
+            var stroke = drawings.Begin(Core.Recording.DrawTool.Pen, new Core.Annotations.Rgba(0xFF, 0x00, 0xFF), 36, new PixelPoint(drawn.X, drawn.Y + 20), TimeSpan.Zero);
+            drawings.Extend(stroke, new PixelPoint(drawn.Right, drawn.Y + 20));
+            drawings.End(stroke, TimeSpan.Zero);
+            surface = new App.Recording.DrawingSurface(drawn, drawings, () => TimeSpan.FromSeconds(1));
+            surface.Show();
             a.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => shown.Set());
             System.Windows.Threading.Dispatcher.Run();
         });
@@ -281,9 +289,26 @@ internal static class RecordingCommands
         Thread.Sleep(500);
 
         var failures = 0;
+
+        // The surface must really show the stroke, over exactly its area, or "absent" below would prove nothing.
+        var (placed, rendered) = System.Windows.Threading.Dispatcher.FromThread(ui)!.Invoke(() =>
+        {
+            var handle = new System.Windows.Interop.WindowInteropHelper(surface!).Handle;
+            var content = (System.Windows.FrameworkElement)surface!.Content;
+            var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(content);
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(drawn.Width, drawn.Height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, System.Windows.Media.PixelFormats.Pbgra32);
+            bitmap.Render(content);
+            var pixel = new byte[4];
+            bitmap.CopyPixels(new System.Windows.Int32Rect(drawn.Width / 2, 20, 1, 1), pixel, 4, 0);
+            return (WindowActions.Bounds(handle), pixel[2] > 220 && pixel[1] < 40 && pixel[0] > 220 && pixel[3] > 220);
+        });
+        failures += Check(placed == drawn, $"drawing surface covers its area ({placed})");
+        failures += Check(rendered, "drawing surface shows the stroke");
+
         var screenshot = ScreenGrabber.Grab(area);
         failures += CheckAbsent(screenshot, layered.Offset(-area.X, -area.Y), "GDI screenshot, layered window");
         failures += CheckAbsent(screenshot, opaque.Offset(-area.X, -area.Y), "GDI screenshot, opaque window");
+        failures += CheckAbsent(screenshot, drawn.Offset(-area.X, -area.Y), "GDI screenshot, drawing surface");
 
         var paths = AppPaths.FromEnvironment();
         var (result, ffmpeg) = RecordFor(["--region", $"{area.X},{area.Y},{area.Width},{area.Height}"], 1.5, 30, paths);
@@ -299,6 +324,7 @@ internal static class RecordingCommands
         var frame = ExtractFrame(ffmpeg, output, 0.8);
         failures += CheckAbsent(frame, layered.Offset(-area.X, -area.Y), "recording, layered window");
         failures += CheckAbsent(frame, opaque.Offset(-area.X, -area.Y), "recording, opaque window");
+        failures += CheckAbsent(frame, drawn.Offset(-area.X, -area.Y), "recording, drawing surface");
         File.Delete(output);
         Directory.Delete(result.SessionFolder, recursive: true);
         Console.WriteLine(failures == 0 ? "PASS exclusion-test: Grably's windows stay out of screenshots and recordings" : $"FAIL exclusion-test: {failures} check(s) failed");
@@ -325,7 +351,8 @@ internal static class RecordingCommands
 
     /// <summary>
     /// effects-test: records the 1280x720 test pattern with a scripted pointer (highlight), a click (ring), a shortcut
-    /// (caption) and a generated camera picture in a circle, then checks each one in frames taken from the video.
+    /// (caption), a generated camera picture in a circle and drawn strokes (a pen that fades, then an arrow), then
+    /// checks each one in frames taken from the video.
     /// Nothing touches the real mouse, keyboard or camera.
     /// </summary>
     public static int EffectsTest(string[] args)
@@ -339,6 +366,21 @@ internal static class RecordingCommands
             new(TimeSpan.FromSeconds(1.0), cursor, Click: Core.Recording.MouseButtonKind.Left),
             new(TimeSpan.FromSeconds(2.0), cursor, Key: 0x53, Modifiers: Core.Hotkeys.HotkeyModifiers.Control | Core.Hotkeys.HotkeyModifiers.Shift),
         ];
+        // Drawn on the dark strip above and below the moving square (y 612 to 684): a magenta pen line that is
+        // finished at 0.4 s and fades one second later, and a cyan arrow drawn at 2 s.
+        var drawings = new Core.Recording.DrawTimeline(fadeAfter: TimeSpan.FromSeconds(1));
+        var magenta = new Core.Annotations.Rgba(0xFF, 0x00, 0xFF);
+        var pen = drawings.Begin(Core.Recording.DrawTool.Pen, magenta, 8, new PixelPoint(60, 598), TimeSpan.FromSeconds(0.3));
+        for (var x = 80; x <= 400; x += 20)
+        {
+            drawings.Extend(pen, new PixelPoint(x, 598));
+        }
+
+        drawings.End(pen, TimeSpan.FromSeconds(0.4));
+        var arrow = drawings.Begin(Core.Recording.DrawTool.Arrow, new Core.Annotations.Rgba(0x00, 0xFF, 0xFF), 8, new PixelPoint(500, 702), TimeSpan.FromSeconds(2.0));
+        drawings.Extend(arrow, new PixelPoint(900, 702));
+        drawings.End(arrow, TimeSpan.FromSeconds(2.1));
+
         var ffmpeg = FfmpegLocator.Find();
         var logger = new ConsoleLogger();
         var recorder = ScreenRecorder.StartAsync(
@@ -353,6 +395,7 @@ internal static class RecordingCommands
                 Webcam = new SyntheticWebcam(),
                 WebcamScreenRect = () => webcam,
                 TestInput = script,
+                Drawings = drawings,
             },
             new EncoderProbe(ffmpeg, logger),
             logger).GetAwaiter().GetResult();
@@ -400,6 +443,19 @@ internal static class RecordingCommands
         }
 
         failures += Check(bright > 150, $"keystroke caption: {bright} bright text pixels in the pill at the bottom");
+
+        static bool IsMagenta(int rgb) => ((rgb >> 16) & 0xFF) > 180 && (rgb & 0xFF) > 180 && ((rgb >> 8) & 0xFF) < 90;
+        static bool IsCyan(int rgb) => ((rgb >> 16) & 0xFF) < 90 && (rgb & 0xFF) > 180 && ((rgb >> 8) & 0xFF) > 180;
+        var penAt = new PixelPoint(240, 598);
+        var beforePen = ExtractFrame(ffmpeg, output, 0.15).GetRgb(penAt.X, penAt.Y);
+        failures += Check(!IsMagenta(beforePen), $"no drawing before it was drawn (#{beforePen:X6})");
+        var withPen = highlight.GetRgb(penAt.X, penAt.Y);
+        failures += Check(IsMagenta(withPen), $"pen stroke in the video (#{withPen:X6} on the line at 0.8 s)");
+        var faded = caption.GetRgb(penAt.X, penAt.Y);
+        var arrowLine = caption.GetRgb(700, 702);
+        var arrowHead = caption.GetRgb(882, 692); // on the upper side of the head: (900,702) back to about (864,682)
+        failures += Check(!IsMagenta(faded), $"the pen stroke faded away (#{faded:X6} at 2.3 s)");
+        failures += Check(IsCyan(arrowLine) && IsCyan(arrowHead), $"arrow drawn later: #{arrowLine:X6} on its line, #{arrowHead:X6} on its head");
         if (args.Contains("--keep"))
         {
             Console.WriteLine($"INFO kept {output}");
@@ -409,7 +465,7 @@ internal static class RecordingCommands
             File.Delete(output);
         }
 
-        Console.WriteLine(failures == 0 ? "PASS effects-test: highlight, click ring, caption and camera are in the video" : $"FAIL effects-test: {failures} check(s) failed");
+        Console.WriteLine(failures == 0 ? "PASS effects-test: highlight, click ring, caption, camera and drawings are in the video" : $"FAIL effects-test: {failures} check(s) failed");
         return failures == 0 ? 0 : 1;
     }
 

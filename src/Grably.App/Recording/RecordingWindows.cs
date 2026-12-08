@@ -554,7 +554,7 @@ internal sealed class CountdownWindow : Window
 }
 
 /// <summary>
-/// The floating bar while recording: time, pause, microphone mute, stop, discard. While live: the stream's state
+/// The floating bar while recording: time, pause, draw (with its menu), microphone mute, stop, discard. While live: the stream's state
 /// (Connecting, LIVE, Reconnecting) instead of the dot, End stream, and no pause or discard (a live stream can do
 /// neither). Drag it by its edge.
 /// </summary>
@@ -573,11 +573,15 @@ internal sealed class RecordingControlBar
     private readonly TextBlock _badgeText = new() { FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White };
     private readonly Button _pause;
     private readonly Button? _mute;
+    private readonly Button? _draw;
+    private readonly DrawingSurface? _drawing;
     private bool _moved;
 
     /// <param name="live">The bar of a live stream.</param>
-    public RecordingControlBar(PixelRect area, PixelRect workArea, bool microphone, bool live = false)
+    /// <param name="drawing">The surface to draw on, for the Draw button and its menu; null hides them.</param>
+    public RecordingControlBar(PixelRect area, PixelRect workArea, bool microphone, bool live = false, DrawingSurface? drawing = null)
     {
+        _drawing = drawing;
         _window = RecordingChrome.Panel(live ? "Grably live" : "Grably recording");
         _window.ShowActivated = false;
         _time.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
@@ -609,6 +613,20 @@ internal sealed class RecordingControlBar
             row.Children.Add(_pause);
         }
 
+        if (drawing is not null)
+        {
+            _draw = RecordingChrome.IconButton(SymbolRegular.Pen24, "Draw on the screen (Esc stops)");
+            _draw.Margin = new Thickness(2, 0, 0, 0);
+            _draw.Click += (_, _) => DrawClicked?.Invoke(this, EventArgs.Empty);
+            var options = RecordingChrome.IconButton(SymbolRegular.ChevronDown16, "Pen, colour, undo and clear");
+            options.Margin = new Thickness(0, 0, 2, 0);
+            options.MinWidth = 0;
+            options.Padding = new Thickness(4, 6, 4, 6);
+            options.Click += (_, _) => DrawMenu(options).IsOpen = true;
+            row.Children.Add(_draw);
+            row.Children.Add(options);
+        }
+
         if (microphone)
         {
             _mute = RecordingChrome.IconButton(SymbolRegular.Mic24, "Mute the microphone");
@@ -624,7 +642,7 @@ internal sealed class RecordingControlBar
         var card = RecordingChrome.Card(row);
         card.MouseLeftButtonDown += (_, e) =>
         {
-            if (e.OriginalSource is Border or StackPanel or TextBlock or Ellipse)
+            if (e.OriginalSource is Border or StackPanel or TextBlock || (e.OriginalSource is Ellipse dot && dot == _dot))
             {
                 _window.DragMove();
                 _moved = true;
@@ -641,6 +659,63 @@ internal sealed class RecordingControlBar
     public event EventHandler? StopClicked;
 
     public event EventHandler? DiscardClicked;
+
+    /// <summary>The Draw button: turn draw mode on or off.</summary>
+    public event EventHandler? DrawClicked;
+
+    /// <summary>Shows whether draw mode is on (the Draw button is highlighted).</summary>
+    public void ShowDrawing(bool on)
+    {
+        if (_draw is not null)
+        {
+            _draw.Appearance = on ? ControlAppearance.Primary : ControlAppearance.Transparent;
+            _draw.ToolTip = on ? "Stop drawing (Esc)" : "Draw on the screen (Esc stops)";
+        }
+    }
+
+    /// <summary>The tool, the colour, fading, Undo and Clear, built when opened so it shows the current choices.</summary>
+    private System.Windows.Controls.ContextMenu DrawMenu(UIElement target)
+    {
+        var drawing = _drawing!;
+        var menu = new System.Windows.Controls.ContextMenu { PlacementTarget = target, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+        System.Windows.Controls.MenuItem Item(string header, object? icon, bool isChecked, Action action)
+        {
+            var item = new System.Windows.Controls.MenuItem { Header = header, Icon = icon, IsChecked = isChecked };
+            item.Click += (_, _) => action();
+            return item;
+        }
+
+        foreach (var (tool, name, symbol) in new[]
+        {
+            (Core.Recording.DrawTool.Pen, "Pen", SymbolRegular.Pen24),
+            (Core.Recording.DrawTool.Highlighter, "Highlighter", SymbolRegular.Highlight24),
+            (Core.Recording.DrawTool.Arrow, "Arrow", SymbolRegular.ArrowUpRight24),
+            (Core.Recording.DrawTool.Rectangle, "Rectangle", SymbolRegular.RectangleLandscape24),
+        })
+        {
+            menu.Items.Add(Item(name, new SymbolIcon { Symbol = symbol }, drawing.Tool == tool, () => drawing.Tool = tool));
+        }
+
+        menu.Items.Add(new System.Windows.Controls.Separator());
+        foreach (var (name, colour) in DrawingSurface.Colours)
+        {
+            var swatch = new Ellipse
+            {
+                Width = 14,
+                Height = 14,
+                Fill = Frozen(Color.FromRgb(colour.R, colour.G, colour.B)),
+                Stroke = Frozen(Color.FromArgb(0x60, 0x80, 0x80, 0x80)),
+                StrokeThickness = 1,
+            };
+            menu.Items.Add(Item(name, swatch, drawing.Colour == colour, () => drawing.Colour = colour));
+        }
+
+        menu.Items.Add(new System.Windows.Controls.Separator());
+        menu.Items.Add(Item($"Fade after {DrawingSurface.FadeAfter.TotalSeconds:0} seconds", new SymbolIcon { Symbol = SymbolRegular.Timer24 }, drawing.Fade, () => drawing.Fade = !drawing.Fade));
+        menu.Items.Add(Item("Undo the last drawing", new SymbolIcon { Symbol = SymbolRegular.ArrowUndo24 }, false, drawing.Undo));
+        menu.Items.Add(Item("Clear the drawings", new SymbolIcon { Symbol = SymbolRegular.Eraser24 }, false, drawing.Clear));
+        return menu;
+    }
 
     /// <summary>The window itself (UI snapshots).</summary>
     internal Window Window => _window;

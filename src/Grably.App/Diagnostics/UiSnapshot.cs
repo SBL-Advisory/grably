@@ -33,7 +33,7 @@ internal static class UiSnapshot
 {
     private const string Known =
         "Library, LibraryShowcase, LibraryList, LibrarySmall, LibraryLarge, LibraryFiltered, LibraryEmpty, Settings, SettingsConflict, SettingsYouTube, Editor, EditorBeautify, EditorSmartRedact, Trim, PreRecord, PreRecordUnavailable, "
-        + "PreLive, PreLiveYouTube, RecordingBar, LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust, OverlayFixedSize, OverlayPickColour, OverlayMeasure, OverlayMeasureArea, Pin, StepCapture";
+        + "PreLive, PreLiveYouTube, RecordingBar, LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust, OverlayFixedSize, OverlayPickColour, OverlayMeasure, OverlayMeasureArea, Pin, StepCapture, RecordingBarDraw";
 
     /// <summary>Tall enough for the whole Settings page in one image.</summary>
     private const double SettingsHeight = 4900;
@@ -41,10 +41,13 @@ internal static class UiSnapshot
     /// <summary>Where recording windows are placed for snapshots: far off every screen.</summary>
     private static readonly PixelRect OffScreen = new(-30000, -30000, 1280, 720);
 
-    private static Window SampleControlBar()
+    /// <param name="drawing">With draw mode on (the Draw button highlighted).</param>
+    private static Window SampleControlBar(bool drawing = false)
     {
-        var bar = new Recording.RecordingControlBar(OffScreen, OffScreen, microphone: true);
+        var surface = new Recording.DrawingSurface(OffScreen, new Core.Recording.DrawTimeline(), () => TimeSpan.Zero);
+        var bar = new Recording.RecordingControlBar(OffScreen, OffScreen, microphone: true, drawing: surface);
         bar.Update(TimeSpan.FromSeconds(83), paused: false, muted: true);
+        bar.ShowDrawing(drawing);
         return bar.Window;
     }
 
@@ -103,6 +106,7 @@ internal static class UiSnapshot
                 "prelive" => RenderWindow(SamplePreRecord(failures: false, live: true)),
                 "preliveyoutube" => RenderWindow(SamplePreRecord(failures: false, live: true, youTube: true)),
                 "recordingbar" => RenderWindow(SampleControlBar()),
+                "recordingbardraw" => RenderWindow(SampleControlBar(drawing: true)),
                 "livebar" => RenderWindow(SampleLiveBar(reconnecting: false)),
                 "livebarreconnecting" => RenderWindow(SampleLiveBar(reconnecting: true)),
                 "stepcapture" => RenderWindow(SampleStepCapture()),

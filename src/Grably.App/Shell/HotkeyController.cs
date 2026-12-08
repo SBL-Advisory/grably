@@ -25,7 +25,7 @@ public sealed class HotkeyController(
     private bool _recordingActive;
 
     /// <summary>
-    /// While a recording runs, the pause hotkey is registered too (it stays free the rest of the time, since its
+    /// While a recording runs, the pause and draw hotkeys are registered too (it stays free the rest of the time, since its
     /// keys are ordinary shortcuts elsewhere).
     /// </summary>
     public void SetRecordingActive(bool active)
@@ -66,8 +66,8 @@ public sealed class HotkeyController(
             return;
         }
 
-        // Pause is only registered while recording, so it does not hold on to the key combination otherwise.
-        var bindings = settings.Current.Hotkeys.Where(b => b.Key != HotkeyAction.PauseRecording || _recordingActive)
+        // Pause and draw are only registered while recording, so they do not hold on to their keys otherwise.
+        var bindings = settings.Current.Hotkeys.Where(b => b.Key is not (HotkeyAction.PauseRecording or HotkeyAction.ToggleDraw) || _recordingActive)
             .ToDictionary(b => b.Key, b => b.Value);
         if (_applied is not null && _applied.Count == bindings.Count && !_applied.Except(bindings).Any()
             && Registrations.All(r => r.Succeeded))

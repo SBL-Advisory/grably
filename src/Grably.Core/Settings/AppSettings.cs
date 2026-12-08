@@ -49,6 +49,7 @@ public sealed class AppSettings
         [HotkeyAction.Measure] = HotkeyGesture.None,
         [HotkeyAction.CaptureAndPin] = HotkeyGesture.None,
         [HotkeyAction.StepCapture] = HotkeyGesture.None,
+        [HotkeyAction.ToggleDraw] = HotkeyGesture.None,
     };
 
     /// <summary>

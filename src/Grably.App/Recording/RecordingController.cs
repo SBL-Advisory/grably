@@ -83,6 +83,8 @@ public sealed class RecordingController(
     private bool _stopping;
     private RecordingControlBar? _bar;
     private RegionFrameWindow? _frame;
+    private DrawingSurface? _drawing;
+    private IDisposable? _drawEscape;
     private CaptureTarget? _target;
     private CaptureSource? _source;
     private DateTime _started;
@@ -105,6 +107,7 @@ public sealed class RecordingController(
                 break;
             case RecordingState.Recording or RecordingState.Paused:
                 if (_live && !live
+                    && EndDrawMode()
                     && MessageBox.Show("You are live. End the stream?", "Grably", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 {
                     return;
@@ -147,6 +150,42 @@ public sealed class RecordingController(
         }
 
         UpdateBar();
+    }
+
+    /// <summary>The Draw button and the Toggle draw hotkey: the pointer draws on the screen, or works as usual again.</summary>
+    public void ToggleDraw()
+    {
+        if (_drawing is null || _stopping || State is not (RecordingState.Recording or RecordingState.Paused))
+        {
+            return;
+        }
+
+        _drawing.SetDrawing(!_drawing.IsDrawing);
+    }
+
+    /// <summary>
+    /// Gives the pointer back before a question box opens: the drawing surface is topmost and would take the clicks
+    /// meant for the box. Always true, so it can lead a condition.
+    /// </summary>
+    private bool EndDrawMode()
+    {
+        _drawing?.SetDrawing(false);
+        return true;
+    }
+
+    /// <summary>While drawing, Esc gives the pointer back (registered only then, so Esc works as usual otherwise).</summary>
+    private void OnDrawingChanged()
+    {
+        var on = _drawing?.IsDrawing == true;
+        _bar?.ShowDrawing(on);
+        _drawEscape?.Dispose();
+        _drawEscape = on ? globalHotkeys.RegisterTemporary(Escape, () => Application.Current?.Dispatcher.BeginInvoke(() => _drawing?.SetDrawing(false))) : null;
+        if (on && _drawEscape is null)
+        {
+            logger.LogWarning("Esc is taken by another app; the Draw button or hotkey leaves draw mode");
+        }
+
+        logger.LogInformation(on ? "Drawing on the screen" : "Stopped drawing on the screen");
     }
 
     /// <summary>
@@ -341,6 +380,7 @@ public sealed class RecordingController(
             }
 
             var effects = choice.Effects;
+            var drawings = new DrawTimeline();
             _started = DateTime.Now;
             _recorder = await ScreenRecorder.StartAsync(
                 new RecorderOptions
@@ -362,6 +402,8 @@ public sealed class RecordingController(
                     Webcam = _camera,
                     WebcamScreenRect = _bubble is { } bubble ? () => bubble.ScreenRect : null,
                     WebcamShape = options.WebcamShape,
+                    Drawings = drawings,
+                    DrawingNow = () => _drawing?.IsDrawing == true,
                     Ffmpeg = ffmpeg,
                     SessionsFolder = paths.SessionsFolder,
                     Source = _source,
@@ -429,7 +471,13 @@ public sealed class RecordingController(
                 CloseFrame(); // a whole screen or a window needs no outline
             }
 
-            _bar = new RecordingControlBar(area, monitor.WorkArea, choice.Microphone && _recorder.Warnings.Count == 0, live);
+            // The drawing surface covers the area where it was picked (strokes stay where they were drawn on the screen).
+            _drawing = new DrawingSurface(area, drawings, () => _recorder?.Elapsed ?? TimeSpan.Zero);
+            _drawing.DrawingChanged += (_, _) => OnDrawingChanged();
+            _drawing.Show();
+            _bubble?.BringToFront(); // above the drawings, as the video has it, and still draggable in draw mode
+            _bar = new RecordingControlBar(area, monitor.WorkArea, choice.Microphone && _recorder.Warnings.Count == 0, live, _drawing);
+            _bar.DrawClicked += (_, _) => ToggleDraw();
             _bar.PauseClicked += (_, _) => TogglePause();
             _bar.MuteClicked += (_, _) =>
             {
@@ -442,6 +490,7 @@ public sealed class RecordingController(
                 // Paused while asking, so the question is not in the video (and nothing is lost if the answer is No).
                 var wasPaused = _recorder.IsPaused;
                 _recorder.Pause();
+                EndDrawMode();
                 if (MessageBox.Show("Discard this recording? It will not be saved.", "Grably", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                 {
                     await StopAsync(save: false);
@@ -499,6 +548,7 @@ public sealed class RecordingController(
         var question = !_live ? "A recording is running. Stop it, save it and quit?"
             : _keepLocalCopy ? "You are live. End the stream, save the recording and quit?"
             : "You are live. End the stream and quit?";
+        EndDrawMode();
         if (MessageBox.Show(question, "Grably", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
         {
             return false;
@@ -906,6 +956,10 @@ public sealed class RecordingController(
         _preRecord = null;
         _bar?.Close();
         _bar = null;
+        _drawEscape?.Dispose();
+        _drawEscape = null;
+        _drawing?.Close();
+        _drawing = null;
         CloseFrame();
         StopCamera();
     }

@@ -38,6 +38,7 @@ public sealed class GlobalHotkeyService : IDisposable
 
     // Owned by the message-loop thread.
     private readonly Dictionary<int, Entry> _registered = [];
+    private readonly Dictionary<HotkeyGesture, TemporaryKey> _temporary = [];
     private int _nextId = 1;
 
     private uint _threadId;
@@ -81,12 +82,34 @@ public sealed class GlobalHotkeyService : IDisposable
     /// <summary>
     /// Grabs a key combination for a short time (e.g. Esc while the capture overlay is up, so it works even when the
     /// overlay could not take the keyboard focus). <paramref name="onPressed"/> runs on the hotkey thread.
-    /// Dispose the result to release the key. Returns null when the combination is taken.
+    /// Grably's own temporary uses of one combination stack: the newest gets the key, and the one before it gets it
+    /// back when the newest is disposed (Esc while drawing, then Esc in a capture started meanwhile).
+    /// Dispose the result to release the key. Returns null when the combination is taken by something else.
     /// </summary>
     public IDisposable? RegisterTemporary(HotkeyGesture gesture, Action onPressed)
     {
-        var (registration, id) = Invoke(() => RegisterOnLoop(default, gesture, fromApply: false, onPressed));
-        return registration.Succeeded ? new TemporaryRegistration(this, id) : null;
+        var token = Invoke(() =>
+        {
+            if (_temporary.TryGetValue(gesture, out var key))
+            {
+                var stacked = _nextId++;
+                key.Users.Add((stacked, onPressed));
+                return (int?)stacked;
+            }
+
+            var created = new TemporaryKey();
+            var (registration, id) = RegisterOnLoop(default, gesture, fromApply: false, () => created.Users[^1].OnPressed());
+            if (!registration.Succeeded)
+            {
+                return null;
+            }
+
+            created.HotkeyId = id;
+            created.Users.Add((id, onPressed));
+            _temporary[gesture] = created;
+            return id;
+        });
+        return token is { } t ? new TemporaryRegistration(this, gesture, t) : null;
     }
 
     public void Dispose()
@@ -213,6 +236,7 @@ public sealed class GlobalHotkeyService : IDisposable
         }
 
         UnregisterOnLoop(_ => true);
+        _temporary.Clear();
 
         List<WorkItem> stranded;
         lock (_gate)
@@ -274,7 +298,32 @@ public sealed class GlobalHotkeyService : IDisposable
 
     private sealed record WorkItem(Action Run, Action<Exception> Fail);
 
-    private sealed class TemporaryRegistration(GlobalHotkeyService owner, int id) : IDisposable
+    /// <summary>One registered combination shared by Grably's temporary uses of it; the last user gets the key.</summary>
+    private sealed class TemporaryKey
+    {
+        public int HotkeyId { get; set; }
+
+        public List<(int Token, Action OnPressed)> Users { get; } = [];
+    }
+
+    /// <summary>Stops one temporary use; the key is released when nobody uses it any more.</summary>
+    private void ReleaseTemporaryOnLoop(HotkeyGesture gesture, int token)
+    {
+        if (!_temporary.TryGetValue(gesture, out var key))
+        {
+            return;
+        }
+
+        key.Users.RemoveAll(u => u.Token == token);
+        if (key.Users.Count == 0)
+        {
+            _temporary.Remove(gesture);
+            PInvoke.UnregisterHotKey(HWND.Null, key.HotkeyId);
+            _registered.Remove(key.HotkeyId);
+        }
+    }
+
+    private sealed class TemporaryRegistration(GlobalHotkeyService owner, HotkeyGesture gesture, int token) : IDisposable
     {
         private int _disposed;
 
@@ -287,7 +336,11 @@ public sealed class GlobalHotkeyService : IDisposable
 
             try
             {
-                owner.Invoke(() => owner.UnregisterOnLoop(e => e.Callback is not null && owner.IsId(e, id)));
+                owner.Invoke(() =>
+                {
+                    owner.ReleaseTemporaryOnLoop(gesture, token);
+                    return true;
+                });
             }
             catch (ObjectDisposedException)
             {
@@ -295,6 +348,4 @@ public sealed class GlobalHotkeyService : IDisposable
             }
         }
     }
-
-    private bool IsId(Entry entry, int id) => _registered.TryGetValue(id, out var found) && ReferenceEquals(found, entry);
 }

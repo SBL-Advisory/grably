@@ -33,4 +33,7 @@ public enum HotkeyAction
 
     /// <summary>Start a step capture (a picture at every click, made into one guide), or finish the one running.</summary>
     StepCapture,
+
+    /// <summary>Only registered while a recording is running: draw on the screen, or stop drawing.</summary>
+    ToggleDraw,
 }
