@@ -35,4 +35,16 @@
 
     <DropShadowEffect x:Key="DlCardShadow" Color="#000000" BlurRadius="24" ShadowDepth="6" Direction="270" Opacity="0.35" />
     <DropShadowEffect x:Key="DlDockShadow" Color="#000000" BlurRadius="40" ShadowDepth="14" Direction="270" Opacity="0.5" />
+
+    <!--
+        WPF-UI's own brushes, given Daylight's colours: its cards, text and window backgrounds then match the Daylight
+        styles in every window. This dictionary comes after WPF-UI's theme, so these win.
+    -->
+    <SolidColorBrush x:Key="ApplicationBackgroundBrush" Color="#10141F" />
+    <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#1A2030" />
+    <SolidColorBrush x:Key="CardBackgroundFillColorSecondaryBrush" Color="#212839" />
+    <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#1FFFFFFF" />
+    <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#EEF1F8" />
+    <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="#A3ABBF" />
+    <SolidColorBrush x:Key="TextFillColorTertiaryBrush" Color="#8A93A8" />
 </ResourceDictionary>

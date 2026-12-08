@@ -38,8 +38,8 @@ After v1 (stacked PRs, like the milestones):
 
 The 1.1 plan (the Daylight redesign and 14 features chosen on 2026-12-07) is in [PLAN-1.1.md](PLAN-1.1.md). Stacked PRs again, starting from `main` after 1.0.11.
 
-- [ ] D1 Daylight colours, shared styles and the Library - issue #58
-- [ ] D2 Daylight for every other window
+- [x] D1 Daylight colours, shared styles and the Library - issue #58, PR #59
+- [x] D2 Daylight for every other window - issue #60
 - [ ] F1 Delay countdown, repeat last area, fixed sizes
 - [ ] F2 Colour picker and ruler
 - [ ] F3 Pin to screen
@@ -59,6 +59,7 @@ Decisions made while building 1.1:
 - **Daylight** (D1) is a colour set plus shared styles, on top of WPF-UI rather than replacing it. `Theme/DaylightLight.xaml` and `Theme/DaylightDark.xaml` hold the same keys (`Dl*Brush`, the card and dock shadows); `ThemeController.ApplyDaylight` swaps them whenever the WPF-UI theme changes, and `Theme/Daylight.xaml` styles (chips, round icon buttons, the orange action, the dock, the search pill) read every colour with `DynamicResource`. Daylight windows set `WindowBackdropType="None"` and the ground brush, so the look is the same on every PC instead of following the wallpaper through Mica.
 - **Shadows** are drawn by a shape of their own behind the card or pill, never by an effect on the element holding text: WPF renders text under an effect without ClearType.
 - **Font:** the mock used Inter; the app keeps WPF-UI's Segoe UI, which Windows 11 renders natively and which needs no licence notice or bundled files. The look comes from the colours, shapes and spacing.
+- **Every window** (D2) uses the Daylight ground instead of Mica, and the Daylight colour sets also redefine WPF-UI's own `ApplicationBackgroundBrush`, card, stroke and text brushes, so WPF-UI controls match without restyling each one. A global implicit style for `ui:CardControl` in `App.xaml` broke its template (headers and backgrounds disappeared), so Settings keeps its card shape in its own window-level style. Each window's main action uses the orange action style (Capture, the editor's Save, the trim editor's Export, Settings' Save). The recording bars, the scrolling capture panel and the corner preview are see-through windows holding a rounded card.
 - **Library:** no day groups. Grouping would stop VirtualizingWrapPanel from virtualising the grid, so the heading names what is shown ("GIFs from Google Chrome") and how many in what order instead. Sort and tile size moved into a popup under one button; Ctrl+K or Ctrl+F goes to the search, Esc there clears it. The dock also offers scrolling capture and Copy text, which hide the Library first like Capture.
 
 ## Implementation notes

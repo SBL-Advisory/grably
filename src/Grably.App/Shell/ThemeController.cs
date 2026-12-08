@@ -59,7 +59,7 @@ public sealed class ThemeController(SettingsStore settings)
         window.Closed += (_, _) => _windows.Remove(window);
         if (_followSystem)
         {
-            SystemThemeWatcher.Watch(window, WindowBackdropType.Mica, updateAccents: false);
+            SystemThemeWatcher.Watch(window, WindowBackdropType.None, updateAccents: false);
         }
     }
 
@@ -78,7 +78,7 @@ public sealed class ThemeController(SettingsStore settings)
         {
             if (followSystem)
             {
-                SystemThemeWatcher.Watch(window, WindowBackdropType.Mica, updateAccents: false);
+                SystemThemeWatcher.Watch(window, WindowBackdropType.None, updateAccents: false);
             }
             else
             {
@@ -96,7 +96,7 @@ public sealed class ThemeController(SettingsStore settings)
 
     private static void Apply(ApplicationTheme theme)
     {
-        ApplicationThemeManager.Apply(theme, WindowBackdropType.Mica, updateAccent: false);
+        ApplicationThemeManager.Apply(theme, WindowBackdropType.None, updateAccent: false);
         ApplyBrand(theme);
     }
 

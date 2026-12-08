@@ -11,7 +11,8 @@
     MinHeight="560"
     WindowStartupLocation="CenterScreen"
     ExtendsContentIntoTitleBar="True"
-    WindowBackdropType="Mica"
+    WindowBackdropType="None"
+    Background="{DynamicResource DlGroundBrush}"
     WindowCornerPreference="Round"
     Icon="pack://application:,,,/Assets/grably.ico">
 
@@ -102,8 +103,13 @@
                             <TextBlock x:Name="GifHint" Style="{StaticResource Hint}" Text="GIFs get large quickly; short clips work best." />
                         </StackPanel>
 
-                        <ui:Button x:Name="ExportButton" Appearance="Primary" Icon="{ui:SymbolIcon ArrowExportUp24}" Content="Export" Margin="0,20,0,0"
-                                   HorizontalAlignment="Stretch" IsEnabled="False" Click="Export_Click" />
+                        <Button x:Name="ExportButton" Style="{StaticResource DlActionButton}" Height="44" Margin="0,20,0,0"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsEnabled="False" Click="Export_Click">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <ui:SymbolIcon Symbol="ArrowExportUp24" FontSize="16" Margin="0,0,8,0" />
+                                <TextBlock Text="Export" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
 
                         <StackPanel x:Name="ExportProgressPanel" Visibility="Collapsed" Margin="0,16,0,0">
                             <ProgressBar x:Name="ExportProgress" Minimum="0" Maximum="1" Height="4" />

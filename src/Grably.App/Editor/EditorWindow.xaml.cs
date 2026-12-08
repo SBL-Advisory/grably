@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -116,10 +117,15 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
             {
                 Content = new SymbolIcon { Symbol = icon, FontSize = 18 },
                 ToolTip = $"{name} ({key})",
-                Margin = new Thickness(0, 0, 2, 0),
-                Padding = new Thickness(8, 6, 8, 6),
+                Margin = new Thickness(0, 0, 4, 0),
+                Width = 40,
+                Height = 40,
                 Focusable = false,
+                Style = (Style)FindResource("DlIconButton"),
+                BorderBrush = Brushes.Transparent,
+                Background = Brushes.Transparent,
             };
+            AutomationProperties.SetName(button, name);
             button.Click += (_, _) => _editor.Tool = tool;
             _toolButtons[tool] = button;
             ToolButtons.Children.Add(button);
