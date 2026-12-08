@@ -36,7 +36,7 @@ internal static class UiSnapshot
         + "PreLive, PreLiveYouTube, RecordingBar, LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust, OverlayFixedSize, OverlayPickColour, OverlayMeasure, OverlayMeasureArea, Pin";
 
     /// <summary>Tall enough for the whole Settings page in one image.</summary>
-    private const double SettingsHeight = 3450;
+    private const double SettingsHeight = 4900;
 
     /// <summary>Where recording windows are placed for snapshots: far off every screen.</summary>
     private static readonly PixelRect OffScreen = new(-30000, -30000, 1280, 720);

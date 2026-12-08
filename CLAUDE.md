@@ -35,6 +35,7 @@ grably-dev window-test | recovery-test | ocr --selftest                         
 grably-dev devices [--hold-camera [--camera <name>]]                               # every real microphone and camera opens and delivers; a camera held by another process still works
 grably-dev stream-test [--drop] [--no-local] | --url <rtmp> --key <key>            # live stream to a local RTMP listener: codecs, keyframes, sync, reconnect, local copy, key never logged
 grably-dev youtube-test [--real]                                                   # go live with a YouTube account against a fake Google (sign-in, broadcast, live, end, refresh, sign-out); --real uses Google
+grably-dev upload-test                                                              # custom uploader against a server on 127.0.0.1: form, raw, headers, link rules, failures, nothing secret logged
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/readme-images.ps1         # re-render the README screenshots (docs/images) with --ui-snapshot
 ```
 

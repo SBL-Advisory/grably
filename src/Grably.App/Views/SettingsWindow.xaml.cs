@@ -50,6 +50,19 @@ public partial class SettingsWindow : FluentWindow
         _viewModel.RemoveStreamKey();
     }
 
+    private void ImportUploader_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "ShareX uploader (*.sxcu)|*.sxcu|JSON (*.json)|*.json|All files|*.*", Title = "Import an uploader" };
+        if (dialog.ShowDialog(this) == true)
+        {
+            _viewModel.Uploader.Import(dialog.FileName);
+        }
+    }
+
+    private void TestUploader_Click(object sender, RoutedEventArgs e) => _ = _viewModel.Uploader.TestAsync();
+
+    private void RemoveUploader_Click(object sender, RoutedEventArgs e) => _viewModel.Uploader.Remove();
+
     private void YouTubeSignIn_Click(object sender, RoutedEventArgs e) => _ = _viewModel.SignInToYouTubeAsync();
 
     private void YouTubeSignOut_Click(object sender, RoutedEventArgs e) => _ = _viewModel.SignOutOfYouTubeAsync();

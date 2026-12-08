@@ -18,8 +18,28 @@ namespace Grably.App.Library;
 /// <summary>What the library can do with its items. Every action reports problems to the user instead of throwing.</summary>
 public sealed class LibraryActions(
     LibraryService library, EditorService editors, TrimService trims, AppPaths paths, UserNotifications notifications,
-    PinService pins, ILogger<LibraryActions> logger)
+    PinService pins, Sharing.ShareService sharing, ILogger<LibraryActions> logger)
 {
+    /// <summary>Uploads the items' files with the user's uploader and copies the links (one per line for several).</summary>
+    public Task ShareAsync(IReadOnlyCollection<LibraryItem> items)
+    {
+        var paths = items.Where(Exists).Select(i => i.FilePath!).ToList();
+        return paths.Count == 0 ? Task.CompletedTask : sharing.ShareFilesAsync(paths);
+    }
+
+    /// <summary>Copies the link an earlier upload kept on the item.</summary>
+    public void CopyLink(LibraryItem item)
+    {
+        if (item.ShareUrl is { } link)
+        {
+            Try("copy the link", () =>
+            {
+                Clipboard.SetText(link);
+                notifications.Show("Link copied");
+            });
+        }
+    }
+
     /// <summary>Screenshots open in the image editor, videos in the trim editor, GIFs and sounds in the default app.</summary>
     public void Open(LibraryItem item)
     {

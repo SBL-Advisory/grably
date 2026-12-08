@@ -92,6 +92,18 @@
                             <TextBlock Text="{Binding VideoBadge}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource DlOnPillBrush}" />
                         </StackPanel>
                     </Border>
+                    <Border
+                        Margin="8"
+                        Width="26"
+                        Height="26"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                        CornerRadius="13"
+                        Background="{DynamicResource DlPillBrush}"
+                        ToolTip="Uploaded: Copy link is in its menu"
+                        Visibility="{Binding HasShareUrl, Converter={StaticResource Visible}}">
+                        <ui:SymbolIcon Symbol="Link16" FontSize="13" Foreground="{DynamicResource DlOnPillBrush}" />
+                    </Border>
                 </Grid>
                 <TextBlock Margin="14,9,14,0" Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource DlTextBrush}" />
                 <TextBlock Margin="14,2,14,0" Text="{Binding Details}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{DynamicResource DlTextSecondaryBrush}" />
@@ -196,6 +208,13 @@
                         FontSize="12"
                         ToolTip="Annotations can still be edited"
                         Visibility="{Binding IsEditable, Converter={StaticResource Visible}}" />
+                    <ui:SymbolIcon
+                        DockPanel.Dock="Right"
+                        Margin="8,0,0,0"
+                        Symbol="Link16"
+                        FontSize="12"
+                        ToolTip="Uploaded: Copy link is in its menu"
+                        Visibility="{Binding HasShareUrl, Converter={StaticResource Visible}}" />
                     <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Foreground="{DynamicResource DlTextBrush}" />
                 </DockPanel>
                 <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{Binding TypeName}" TextTrimming="CharacterEllipsis" />
@@ -509,6 +528,16 @@
                             <MenuItem x:Name="PinItem" Header="Pin to screen" Click="Pin_Click">
                                 <MenuItem.Icon>
                                     <ui:SymbolIcon Symbol="Pin24" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="Share link" Click="Share_Click">
+                                <MenuItem.Icon>
+                                    <ui:SymbolIcon Symbol="Link24" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem x:Name="CopyLinkItem" Header="Copy link" Click="CopyLink_Click">
+                                <MenuItem.Icon>
+                                    <ui:SymbolIcon Symbol="LinkMultiple24" />
                                 </MenuItem.Icon>
                             </MenuItem>
                             <MenuItem Header="Copy path" Click="CopyPath_Click">

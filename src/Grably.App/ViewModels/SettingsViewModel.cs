@@ -52,8 +52,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public SettingsViewModel(
         SettingsStore store, HotkeyController hotkeys, ThemeController theme, AppPaths paths, StartupRegistration startup,
-        Recording.StreamKeyStore streamKeys, Recording.YouTubeAccount youTube, ILogger<SettingsViewModel> logger)
+        Recording.StreamKeyStore streamKeys, Recording.YouTubeAccount youTube, Sharing.UploaderStore uploaders, ILogger<SettingsViewModel> logger)
     {
+        Uploader = new UploaderSettingsViewModel(uploaders, logger);
         _store = store;
         _streamKeys = streamKeys;
         _youTube = youTube;
@@ -85,6 +86,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     public AppSettings Draft { get; }
+
+    /// <summary>Settings > Sharing (kept encrypted, apart from the other settings).</summary>
+    public UploaderSettingsViewModel Uploader { get; }
 
     public ObservableCollection<HotkeyRowViewModel> Hotkeys { get; } = [];
 
@@ -336,6 +340,12 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         Draft.Screenshot.FixedSize = fixedSize.ToString(); // "800 X 600" is kept as "800x600"
 
+        if (Uploader.Problem() is { } uploaderProblem)
+        {
+            ErrorMessage = uploaderProblem;
+            return false;
+        }
+
         Draft.Streaming.Server = Draft.Streaming.Server?.Trim() ?? string.Empty;
         var newKey = string.IsNullOrWhiteSpace(PendingStreamKey) ? null : PendingStreamKey.Trim();
         if (UsesStreamKey && Core.Recording.StreamTarget.Problem(Draft.Streaming.Server, newKey ?? "placeholder-key") is { } streamProblem)
@@ -371,6 +381,12 @@ public sealed partial class SettingsViewModel : ObservableObject
                 ErrorMessage = "Your settings were saved, but the stream key could not be. Paste it again and save.";
                 return false;
             }
+        }
+
+        if (Uploader.Apply() is { } uploaderError)
+        {
+            ErrorMessage = uploaderError;
+            return false;
         }
 
         _theme.ApplyPreference(Draft.General.Theme);

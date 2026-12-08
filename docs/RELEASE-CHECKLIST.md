@@ -130,6 +130,11 @@ These scripts click and type, so nobody may use the PC while they run. See [test
   - with "Also copy the file path" on: pasting into Notepad gives the path, into Paint the image
   - "Pin every screenshot" pins each capture where it was taken
   - the recording bars, the scrolling capture panel and the corner preview have rounded corners with no dark square behind them, and stay out of recordings (`grably-dev exclusion-test`)
+- [ ] **Share link with a custom uploader** (#70):
+  - import a real service's .sxcu file (or fill in your own server), press Test: the link opens the test picture
+  - Share link from the capture preview, the editor and the Library menu copies a link that opens the image; the tile shows the link badge and Copy link copies it again
+  - select several items and Share link: Stop uploading in the tray stops the rest; the links of the finished ones are copied
+  - a wrong token shows the server's refusal; the log (`<data>/logs`) has the status codes but no token, address query or link
 - [ ] **Streaming real screen content** (#36): the bitrate stays near the quality's rate with a busy screen (a video playing). The test pattern is too simple to fill it: about 25 kb/s of the 3000 asked for.
 
 ## 3. Hardware this machine lacks

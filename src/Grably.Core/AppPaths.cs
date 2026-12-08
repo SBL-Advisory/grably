@@ -51,6 +51,9 @@ public sealed class AppPaths
     /// </summary>
     public string StreamKeyFile => Path.Combine(LocalRoot, "stream-key.bin");
 
+    /// <summary>The custom uploader's settings, encrypted like the stream key (its headers often hold tokens).</summary>
+    public string UploaderFile => Path.Combine(LocalRoot, "uploader.bin");
+
     /// <summary>The YouTube sign-in (Google refresh token and channel), encrypted for this Windows user like the stream key.</summary>
     public string YouTubeTokenFile => Path.Combine(LocalRoot, "youtube-token.bin");
 

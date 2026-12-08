@@ -20,7 +20,7 @@ namespace Grably.App.Shell;
 /// </summary>
 public sealed class TrayIconController(
     AppCommands commands, SettingsStore settings, UserNotifications notifications, UpdateService updates, Capture.PinService pins,
-    ILogger<TrayIconController> logger)
+    Sharing.ShareService sharing, ILogger<TrayIconController> logger)
     : IDisposable
 {
     private static readonly TimeSpan FastRetry = TimeSpan.FromSeconds(2);
@@ -47,7 +47,8 @@ public sealed class TrayIconController(
         notifications.Requested += (_, message) => Notify(message);
         updates.Changed += OnUpdateReady;
         settings.Saved += OnSettingsSaved;
-        pins.Changed += OnPinsChanged;
+        pins.Changed += OnMenuStateChanged;
+        sharing.Changed += OnMenuStateChanged;
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
 
         if (!TryCreate())
@@ -104,7 +105,8 @@ public sealed class TrayIconController(
     {
         if (_icon is null || !_created)
         {
-            logger.LogInformation("Notification not shown (no tray icon yet): {Message}", message);
+            // Not the text: it can carry a server's reply or other things the user captured.
+            logger.LogInformation("Notification not shown (no tray icon yet), {Length} characters", message.Length);
             return;
         }
 
@@ -124,7 +126,8 @@ public sealed class TrayIconController(
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         updates.Changed -= OnUpdateReady;
         settings.Saved -= OnSettingsSaved;
-        pins.Changed -= OnPinsChanged;
+        pins.Changed -= OnMenuStateChanged;
+        sharing.Changed -= OnMenuStateChanged;
         _icon?.Dispose();
         _icon = null;
         _currentImage?.Dispose();
@@ -139,9 +142,10 @@ public sealed class TrayIconController(
         }
     }
 
-    /// <summary>Hotkeys, the fixed size and the recent colours shown in the menu can change with any save.</summary>
-    private void OnPinsChanged(object? sender, EventArgs e) => OnSettingsSaved(sender, settings.Current);
+    /// <summary>Pins and a batch of uploads add items to the menu (close or unlock pins, stop uploading).</summary>
+    private void OnMenuStateChanged(object? sender, EventArgs e) => OnSettingsSaved(sender, settings.Current);
 
+    /// <summary>Hotkeys, the fixed size and the recent colours shown in the menu can change with any save.</summary>
     private void OnSettingsSaved(object? sender, AppSettings saved) => Application.Current?.Dispatcher.BeginInvoke(() =>
     {
         if (_icon is not null)
@@ -203,6 +207,12 @@ public sealed class TrayIconController(
         {
             menu.Items.Add(Item("Close all pins", SymbolRegular.DismissCircle24, commands.CloseAllPins));
         }
+
+        if (sharing.IsUploadingBatch)
+        {
+            menu.Items.Add(Item("Stop uploading", SymbolRegular.CloudDismiss24, sharing.StopBatch));
+        }
+
         if (RecentColoursMenu() is { } recent)
         {
             menu.Items.Add(recent);

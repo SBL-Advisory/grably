@@ -149,7 +149,23 @@ public partial class LibraryWindow : FluentWindow
         SaveSoundItem.Visibility = Selected.Any(i => i.Item.Kind == LibraryItemKind.Recording) ? Visibility.Visible : Visibility.Collapsed;
         CopyImageItem.Visibility = Current?.IsSound == true ? Visibility.Collapsed : Visibility.Visible;
         PinItem.Visibility = Current?.Item.Kind == LibraryItemKind.Screenshot ? Visibility.Visible : Visibility.Collapsed;
+        CopyLinkItem.Visibility = Current?.HasShareUrl == true ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    private async void Share_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await _viewModel.ShareAsync(Selected);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // An async void handler must never let an exception reach the dispatcher.
+            System.Windows.MessageBox.Show(this, $"The upload failed: {ex.Message}", "Grably", System.Windows.MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void CopyLink_Click(object sender, RoutedEventArgs e) => _viewModel.CopyLink(Current);
 
     private async void SaveSound_Click(object sender, RoutedEventArgs e)
     {

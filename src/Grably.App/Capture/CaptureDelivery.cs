@@ -13,11 +13,11 @@ namespace Grably.App.Capture;
 /// <summary>What happens to a finished screenshot: file, clipboard, library, then the editor or a preview.</summary>
 public sealed class CaptureDelivery(
     SettingsStore settings, AppPaths paths, EditorService editors, LibraryService library, UserNotifications notifications,
-    PinService pins, CaptureFileNames fileNames, ILogger<CaptureDelivery> logger)
+    PinService pins, CaptureFileNames fileNames, Sharing.ShareService shares, ILogger<CaptureDelivery> logger)
 {
     /// <summary>
     /// Saves (always first, so nothing is lost), then runs the after-capture actions in a fixed order: clipboard (image
-    /// and path), library, pin, then the editor, preview or notification. A failing action is reported and the rest
+    /// and path), library, pin, upload (in the background), then the editor, preview or notification. A failing action is reported and the rest
     /// still run. Returns the saved file's path.
     /// </summary>
     public string Deliver(CaptureResult capture)
@@ -75,6 +75,11 @@ public sealed class CaptureDelivery(
             }
         }
 
+        if (options.UploadAfterCapture)
+        {
+            _ = shares.ShareFileAsync(path); // reports its own result; the link replaces the image on the clipboard
+        }
+
         switch (options.AfterCapture)
         {
             case AfterCaptureAction.OpenEditor:
@@ -89,7 +94,7 @@ public sealed class CaptureDelivery(
             case AfterCaptureAction.ShowPreview:
                 var monitor = MonitorService.GetMonitors().FirstOrDefault(m => m.Bounds.Contains(capture.Area.Center))
                     ?? MonitorService.GetMonitors()[0];
-                new CapturePreviewWindow(path, bitmap, monitor.WorkArea, () => editors.OpenCapture(capture, path), () => pins.Pin(bitmap, capture.Area)).Show();
+                new CapturePreviewWindow(path, bitmap, monitor.WorkArea, () => editors.OpenCapture(capture, path), () => pins.Pin(bitmap, capture.Area), () => _ = shares.ShareFileAsync(path)).Show();
                 break;
 
             default:

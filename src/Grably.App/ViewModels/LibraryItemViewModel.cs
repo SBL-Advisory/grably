@@ -33,6 +33,9 @@ public sealed partial class LibraryItemViewModel(LibraryItem item) : ObservableO
     /// <summary>The badge's icon name: a note for sound, a play button for video.</summary>
     public bool IsSound => Item.Kind == LibraryItemKind.Audio;
 
+    /// <summary>An upload's link is kept on the item (a link badge on the tile, "Copy link" in its menu).</summary>
+    public bool HasShareUrl => Item.ShareUrl is not null;
+
     private static string Length(TimeSpan duration) =>
         duration.TotalHours >= 1 ? duration.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture) : duration.ToString(@"m\:ss", CultureInfo.InvariantCulture);
 

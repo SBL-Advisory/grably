@@ -12,7 +12,7 @@ namespace Grably.Core.Library;
 public sealed class LibraryRepository
 {
     private const string Columns =
-        "id, kind, file_path, project_path, thumb_path, title, source_app, source_title, created_utc, width, height, duration_ms, bytes, ocr_text, source_app_name";
+        "id, kind, file_path, project_path, thumb_path, title, source_app, source_title, created_utc, width, height, duration_ms, bytes, ocr_text, source_app_name, share_url";
 
     /// <summary>Index = the version the step upgrades to (step 0 creates version 1).</summary>
     private static readonly string[] Migrations =
@@ -85,6 +85,9 @@ public sealed class LibraryRepository
             VALUES (new.id, new.title, new.source_app, new.source_app_name, new.source_title, new.ocr_text);
         END;
         INSERT INTO items_fts(items_fts) VALUES ('rebuild');
+        """,
+        """
+        ALTER TABLE items ADD COLUMN share_url TEXT;
         """,
     ];
 
@@ -229,7 +232,7 @@ public sealed class LibraryRepository
         command.CommandText = """
             UPDATE items SET kind = $kind, file_path = $file, project_path = $project, thumb_path = $thumb,
                 title = $title, source_app = $app, source_app_name = $appName, source_title = $window, created_utc = $created, width = $width,
-                height = $height, duration_ms = $duration, bytes = $bytes, ocr_text = $ocr
+                height = $height, duration_ms = $duration, bytes = $bytes, ocr_text = $ocr, share_url = $share
             WHERE id = $id;
             """;
         Bind(command, item);
@@ -238,6 +241,17 @@ public sealed class LibraryRepository
         {
             throw new KeyNotFoundException($"There is no library item {item.Id}.");
         }
+    }
+
+    /// <summary>Keeps the link an upload gave (null forgets it).</summary>
+    public void SetShareUrl(long id, string? url)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE items SET share_url = $url WHERE id = $id;";
+        command.Parameters.AddWithValue("$url", (object?)url ?? DBNull.Value);
+        command.Parameters.AddWithValue("$id", id);
+        command.ExecuteNonQuery();
     }
 
     public void Delete(long id)
@@ -498,6 +512,10 @@ public sealed class LibraryRepository
         command.Parameters.AddWithValue("$duration", Db(item.DurationMs));
         command.Parameters.AddWithValue("$bytes", item.Bytes);
         command.Parameters.AddWithValue("$ocr", Db(item.OcrText));
+        if (command.CommandText.Contains("$share", StringComparison.Ordinal))
+        {
+            command.Parameters.AddWithValue("$share", Db(item.ShareUrl));
+        }
     }
 
     private static List<LibraryItem> Read(SqliteCommand command)
@@ -523,6 +541,7 @@ public sealed class LibraryRepository
                 Bytes = reader.GetInt64(12),
                 OcrText = reader.IsDBNull(13) ? null : reader.GetString(13),
                 SourceAppName = reader.IsDBNull(14) ? null : reader.GetString(14),
+                ShareUrl = reader.IsDBNull(15) ? null : reader.GetString(15),
             });
         }
 

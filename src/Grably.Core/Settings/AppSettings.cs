@@ -233,6 +233,9 @@ public sealed class ScreenshotSettings
     /// <summary>Pin every screenshot on the screen where it was taken.</summary>
     public bool PinAfterCapture { get; set; }
 
+    /// <summary>Upload every screenshot with the custom uploader and copy its link.</summary>
+    public bool UploadAfterCapture { get; set; }
+
     /// <summary>How screenshot files are named (<see cref="Grably.Core.Capture.CaptureNaming.Format"/>).</summary>
     public string FileNamePattern { get; set; } = Grably.Core.Capture.CaptureNaming.DefaultPattern;
 

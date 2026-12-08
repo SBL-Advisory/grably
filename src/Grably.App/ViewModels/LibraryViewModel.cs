@@ -752,6 +752,16 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>Saves the sound of the recordings among <paramref name="items"/> as M4A files (the Library's menu).</summary>
     public Task SaveSoundAsync(IReadOnlyCollection<LibraryItemViewModel> items) => _actions.SaveSoundAsync(items.Select(i => i.Item).ToList());
 
+    public Task ShareAsync(IReadOnlyCollection<LibraryItemViewModel> items) => _actions.ShareAsync(items.Select(i => i.Item).ToList());
+
+    public void CopyLink(LibraryItemViewModel? item)
+    {
+        if (item is not null)
+        {
+            _actions.CopyLink(item.Item);
+        }
+    }
+
     [RelayCommand]
     private void CopyPath(LibraryItemViewModel? item)
     {

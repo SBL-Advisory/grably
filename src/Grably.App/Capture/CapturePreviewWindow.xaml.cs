@@ -24,6 +24,7 @@ public partial class CapturePreviewWindow : Window
     private readonly PixelRect _workArea;
     private readonly Action _edit;
     private readonly Action? _pin;
+    private readonly Action? _share;
     private readonly DispatcherTimer _timer = new() { Interval = Lifetime };
     private Point? _pressedAt;
     private double _placedAtScale;
@@ -31,9 +32,11 @@ public partial class CapturePreviewWindow : Window
     /// <param name="workArea">Work area (physical pixels) of the monitor to show it on.</param>
     /// <param name="edit">Opens the screenshot in the editor.</param>
     /// <param name="pin">Pins the screenshot where it was taken.</param>
-    public CapturePreviewWindow(string path, BitmapSource image, PixelRect workArea, Action edit, Action? pin = null)
+    /// <param name="share">Uploads the screenshot and copies its link.</param>
+    public CapturePreviewWindow(string path, BitmapSource image, PixelRect workArea, Action edit, Action? pin = null, Action? share = null)
     {
         _pin = pin;
+        _share = share;
         _path = path;
         _image = image;
         _workArea = workArea;
@@ -104,6 +107,12 @@ public partial class CapturePreviewWindow : Window
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void Share_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
+        _share?.Invoke();
+    }
 
     private void Pin_Click(object sender, RoutedEventArgs e)
     {

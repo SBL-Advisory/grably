@@ -265,6 +265,18 @@ public sealed class LibraryService(AppPaths paths, ILogger<LibraryService> logge
         return renamed;
     });
 
+    /// <summary>Keeps the link an upload of <paramref name="filePath"/> gave, if the file is in the library.</summary>
+    public LibraryItem? SetShareUrl(string filePath, string url) => Guarded("keep a share link", () =>
+    {
+        if (Repository.FindByFile(filePath) is not { } item)
+        {
+            return null;
+        }
+
+        Repository.SetShareUrl(item.Id, url);
+        return item with { ShareUrl = url };
+    });
+
     /// <summary>Forgets the items (their files are handled by the caller) and deletes their thumbnails.</summary>
     public void Remove(IEnumerable<LibraryItem> items) => Guarded("remove items", () =>
     {
