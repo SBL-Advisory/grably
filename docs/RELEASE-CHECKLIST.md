@@ -130,6 +130,7 @@ These scripts click and type, so nobody may use the PC while they run. See [test
   - with "Also copy the file path" on: pasting into Notepad gives the path, into Paint the image
   - "Pin every screenshot" pins each capture where it was taken
   - the recording bars, the scrolling capture panel and the corner preview have rounded corners with no dark square behind them, and stay out of recordings (`grably-dev exclusion-test`)
+- [ ] **QR codes** (#72): Capture text over a QR code on a real web page (and a phone photo of one) copies what it holds; a link is shown in the notification and nothing opens; the editor's Copy text on a screenshot with a code includes it
 - [ ] **Share link with a custom uploader** (#70):
   - import a real service's .sxcu file (or fill in your own server), press Test: the link opens the test picture
   - Share link from the capture preview, the editor and the Library menu copies a link that opens the image; the tile shows the link badge and Copy link copies it again

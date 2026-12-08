@@ -43,6 +43,7 @@ The installer includes the .NET 10 runtime and Windows Desktop runtime (self-con
 | VirtualizingWrapPanel | MIT |
 | Vortice.Direct2D1, Vortice.Direct3D11 (and Vortice.DXGI, Vortice.DirectX, Vortice.Mathematics) | MIT |
 | WPF-UI | MIT |
+| ZXing.Net (QR codes) | Apache 2.0 |
 
 ## Developer downloads
 
