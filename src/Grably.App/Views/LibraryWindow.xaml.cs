@@ -67,6 +67,7 @@ public partial class LibraryWindow : FluentWindow
         menu.Items.Add(new Separator());
         menu.Items.Add(MenuEntry("Capture the last area again", SymbolRegular.ArrowRepeatAll24, _viewModel.RepeatLastAreaAsync));
         menu.Items.Add(MenuEntry("Capture and pin to the screen", SymbolRegular.Pin24, _viewModel.CaptureAndPinAsync));
+        menu.Items.Add(MenuEntry("Step capture: a picture at every click", SymbolRegular.Steps24, _viewModel.StepCaptureAsync));
         menu.Items.Add(new Separator());
         foreach (var size in _viewModel.FixedSizes())
         {

@@ -103,6 +103,16 @@ public class ImageCombinerTests
     }
 
     [Fact]
+    public void A_lower_pixel_limit_can_be_set_and_try_measure_does_not_throw()
+    {
+        PixelSize[] sizes = [new(1000, 1000), new(1000, 1000)];
+
+        Assert.NotNull(ImageCombiner.TryMeasure(sizes, new CombineOptions(Gap: 0)));
+        Assert.Null(ImageCombiner.TryMeasure(sizes, new CombineOptions(Gap: 0, PixelLimit: 1_999_999)));
+        Assert.Throws<ImageTooLargeException>(() => ImageCombiner.Measure(sizes, new CombineOptions(Gap: 0, PixelLimit: 1_999_999)));
+    }
+
+    [Fact]
     public void Nothing_or_an_empty_picture_cannot_be_combined()
     {
         Assert.Throws<ArgumentException>(() => ImageCombiner.Measure([], new CombineOptions()));

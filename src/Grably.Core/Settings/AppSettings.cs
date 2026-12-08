@@ -48,6 +48,7 @@ public sealed class AppSettings
         [HotkeyAction.PickColour] = HotkeyGesture.None,
         [HotkeyAction.Measure] = HotkeyGesture.None,
         [HotkeyAction.CaptureAndPin] = HotkeyGesture.None,
+        [HotkeyAction.StepCapture] = HotkeyGesture.None,
     };
 
     /// <summary>
@@ -238,6 +239,9 @@ public sealed class ScreenshotSettings
 
     /// <summary>Upload every screenshot with the custom uploader and copy its link.</summary>
     public bool UploadAfterCapture { get; set; }
+
+    /// <summary>A step capture also saves every step as its own screenshot, besides the guide.</summary>
+    public bool SaveEachStep { get; set; }
 
     /// <summary>How screenshot files are named (<see cref="Grably.Core.Capture.CaptureNaming.Format"/>).</summary>
     public string FileNamePattern { get; set; } = Grably.Core.Capture.CaptureNaming.DefaultPattern;

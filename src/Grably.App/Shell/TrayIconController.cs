@@ -198,6 +198,7 @@ public sealed class TrayIconController(
         menu.Items.Add(Item("Pick a colour", SymbolRegular.Eyedropper24, commands.PickColour, hotkeys, HotkeyAction.PickColour));
         menu.Items.Add(Item("Measure", SymbolRegular.Ruler24, commands.Measure, hotkeys, HotkeyAction.Measure));
         menu.Items.Add(Item("Capture and pin", SymbolRegular.Pin24, commands.CaptureAndPin, hotkeys, HotkeyAction.CaptureAndPin));
+        menu.Items.Add(Item("Step capture", SymbolRegular.Steps24, commands.StepCapture, hotkeys, HotkeyAction.StepCapture));
         if (pins.AnyLocked)
         {
             menu.Items.Add(Item("Unlock pins", SymbolRegular.LockOpen24, commands.UnlockPins));

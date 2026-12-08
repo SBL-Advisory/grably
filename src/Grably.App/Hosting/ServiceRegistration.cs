@@ -44,6 +44,7 @@ internal static class ServiceRegistration
         services.AddSingleton<TextCaptureService>();
         services.AddSingleton<TextIndexer>();
         services.AddSingleton<ScrollingCaptureService>();
+        services.AddSingleton<StepCaptureService>();
         services.AddSingleton<ScreenToolsService>();
         services.AddSingleton<PinService>();
         services.AddSingleton<CaptureFileNames>();

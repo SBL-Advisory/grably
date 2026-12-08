@@ -116,6 +116,9 @@
                 <ui:CardControl Header="Upload every screenshot and copy its link (Settings > Sharing)" Icon="{ui:SymbolIcon CloudArrowUp24}">
                     <ui:ToggleSwitch IsChecked="{Binding Draft.Screenshot.UploadAfterCapture}" />
                 </ui:CardControl>
+                <ui:CardControl Header="Step capture also saves each step as its own screenshot" Icon="{ui:SymbolIcon Steps24}">
+                    <ui:ToggleSwitch IsChecked="{Binding Draft.Screenshot.SaveEachStep}" />
+                </ui:CardControl>
                 <ui:CardControl Icon="{ui:SymbolIcon SelectObject24}">
                     <ui:CardControl.Header>
                         <StackPanel>

@@ -34,6 +34,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         (HotkeyAction.PickColour, "Pick a colour"),
         (HotkeyAction.Measure, "Measure on the screen"),
         (HotkeyAction.CaptureAndPin, "Capture and pin to the screen"),
+        (HotkeyAction.StepCapture, "Step capture (again to finish)"),
     ];
 
     /// <summary>YouTube's help page on streaming with an encoder, which shows where the stream key is.</summary>

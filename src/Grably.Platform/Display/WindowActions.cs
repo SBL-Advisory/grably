@@ -49,4 +49,15 @@ public static class WindowActions
             : style & ~WINDOW_EX_STYLE.WS_EX_TRANSPARENT;
         _ = PInvoke.SetWindowLong(handle, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE, (int)(uint)style);
     }
+
+    /// <summary>
+    /// The window never takes the focus, even when clicked, so the app the user is working in stays active (and
+    /// Alt+F4 never reaches it).
+    /// </summary>
+    public static void SetNoActivate(nint hwnd)
+    {
+        var handle = new HWND(hwnd);
+        var style = (WINDOW_EX_STYLE)(uint)PInvoke.GetWindowLong(handle, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
+        _ = PInvoke.SetWindowLong(handle, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE, (int)(uint)(style | WINDOW_EX_STYLE.WS_EX_NOACTIVATE));
+    }
 }

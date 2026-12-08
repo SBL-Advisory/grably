@@ -33,7 +33,7 @@ internal static class UiSnapshot
 {
     private const string Known =
         "Library, LibraryShowcase, LibraryList, LibrarySmall, LibraryLarge, LibraryFiltered, LibraryEmpty, Settings, SettingsConflict, SettingsYouTube, Editor, EditorBeautify, EditorSmartRedact, Trim, PreRecord, PreRecordUnavailable, "
-        + "PreLive, PreLiveYouTube, RecordingBar, LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust, OverlayFixedSize, OverlayPickColour, OverlayMeasure, OverlayMeasureArea, Pin";
+        + "PreLive, PreLiveYouTube, RecordingBar, LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust, OverlayFixedSize, OverlayPickColour, OverlayMeasure, OverlayMeasureArea, Pin, StepCapture";
 
     /// <summary>Tall enough for the whole Settings page in one image.</summary>
     private const double SettingsHeight = 4900;
@@ -46,6 +46,14 @@ internal static class UiSnapshot
         var bar = new Recording.RecordingControlBar(OffScreen, OffScreen, microphone: true);
         bar.Update(TimeSpan.FromSeconds(83), paused: false, muted: true);
         return bar.Window;
+    }
+
+    /// <summary>The step capture panel after three steps.</summary>
+    private static Window SampleStepCapture()
+    {
+        var panel = new Capture.StepCaptureWindow(OffScreen, OffScreen);
+        panel.Update(3, full: false, Core.Capture.StepGuide.MaxSteps);
+        return panel;
     }
 
     /// <summary>The live control bar: live and muted, or reconnecting with the reason in its tooltip.</summary>
@@ -97,6 +105,7 @@ internal static class UiSnapshot
                 "recordingbar" => RenderWindow(SampleControlBar()),
                 "livebar" => RenderWindow(SampleLiveBar(reconnecting: false)),
                 "livebarreconnecting" => RenderWindow(SampleLiveBar(reconnecting: true)),
+                "stepcapture" => RenderWindow(SampleStepCapture()),
                 "overlayhover" => RenderOverlay(OverlayScenario.Hover),
                 "overlaydrag" => RenderOverlay(OverlayScenario.Drag),
                 "overlayadjust" => RenderOverlay(OverlayScenario.Adjust),

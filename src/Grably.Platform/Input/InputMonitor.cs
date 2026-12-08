@@ -62,6 +62,11 @@ public sealed class InputMonitor : IDisposable
         }
     }
 
+    /// <summary>The user's double-click settings: how soon, and how near (physical pixels), a second click must come.</summary>
+    public static (TimeSpan Time, PixelSize Size) DoubleClick() => (
+        TimeSpan.FromMilliseconds(PInvoke.GetDoubleClickTime()),
+        new PixelSize(PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CXDOUBLECLK), PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CYDOUBLECLK)));
+
     /// <summary>A mouse button went down where the pointer is (physical pixels). Raised on the monitor's thread.</summary>
     public event Action<PixelPoint, MouseButtonKind>? ButtonDown;
 

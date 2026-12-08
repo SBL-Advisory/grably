@@ -710,6 +710,8 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     public Task CaptureAndPinAsync() => _commands.CaptureAndPinFromLibraryAsync();
 
+    public Task StepCaptureAsync() => _commands.StepCaptureFromLibraryAsync();
+
     /// <summary>The item menu's Pin to screen (screenshots only).</summary>
     public void Pin(LibraryItemViewModel? item)
     {

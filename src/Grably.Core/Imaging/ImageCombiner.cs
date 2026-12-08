@@ -19,7 +19,9 @@ public enum CombineLayout
 /// <param name="Gap">Space between pictures and around them, in pixels (0 to <see cref="MaxGap"/>).</param>
 /// <param name="Background">Straight (not premultiplied) colour behind the pictures; white unless set.</param>
 /// <param name="Columns">Grid columns, or 0 for as many as make the grid about square.</param>
-public sealed record CombineOptions(CombineLayout Layout = CombineLayout.Vertical, int Gap = 16, Rgba? Background = null, int Columns = 0)
+/// <param name="PixelLimit">The most pixels the result may have, at most <see cref="MaxPixels"/>.</param>
+public sealed record CombineOptions(
+    CombineLayout Layout = CombineLayout.Vertical, int Gap = 16, Rgba? Background = null, int Columns = 0, long PixelLimit = CombineOptions.MaxPixels)
 {
     public const int MaxGap = 400;
 
@@ -47,7 +49,16 @@ public static class ImageCombiner
     /// <summary>Lays out pictures of <paramref name="sizes"/> without touching any pixels.</summary>
     /// <exception cref="ArgumentException">No pictures, or one with no pixels.</exception>
     /// <exception cref="ImageTooLargeException">The result would be over <see cref="CombineOptions.MaxPixels"/> or <see cref="CombineOptions.MaxSide"/>.</exception>
-    public static CombinePlan Measure(IReadOnlyList<PixelSize> sizes, CombineOptions options)
+    public static CombinePlan Measure(IReadOnlyList<PixelSize> sizes, CombineOptions options) =>
+        Layout(sizes, options, out var width, out var height)
+            ?? throw new ImageTooLargeException(
+                $"The combined picture would be {width:N0} x {height:N0} pixels, too large to make. Combine fewer pictures or choose another layout.");
+
+    /// <summary>Like <see cref="Measure"/>, but null instead of an exception when the result would be too large.</summary>
+    /// <exception cref="ArgumentException">No pictures, or one with no pixels.</exception>
+    public static CombinePlan? TryMeasure(IReadOnlyList<PixelSize> sizes, CombineOptions options) => Layout(sizes, options, out _, out _);
+
+    private static CombinePlan? Layout(IReadOnlyList<PixelSize> sizes, CombineOptions options, out long width, out long height)
     {
         if (sizes.Count == 0)
         {
@@ -83,12 +94,12 @@ public static class ImageCombiner
             Array.Fill(rowHeights, rowHeights.Max());
         }
 
-        var width = columnWidths.Sum() + ((long)gap * (columns + 1));
-        var height = rowHeights.Sum() + ((long)gap * (rows + 1));
-        if (width > CombineOptions.MaxSide || height > CombineOptions.MaxSide || width * height > CombineOptions.MaxPixels)
+        width = columnWidths.Sum() + ((long)gap * (columns + 1));
+        height = rowHeights.Sum() + ((long)gap * (rows + 1));
+        if (width > CombineOptions.MaxSide || height > CombineOptions.MaxSide
+            || width * height > Math.Min(options.PixelLimit, CombineOptions.MaxPixels))
         {
-            throw new ImageTooLargeException(
-                $"The combined picture would be {width:N0} x {height:N0} pixels, too large to make. Combine fewer pictures or choose another layout.");
+            return null;
         }
 
         var columnX = new long[columns];
