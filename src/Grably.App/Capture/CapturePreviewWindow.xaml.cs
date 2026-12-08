@@ -23,14 +23,17 @@ public partial class CapturePreviewWindow : Window
     private readonly BitmapSource _image;
     private readonly PixelRect _workArea;
     private readonly Action _edit;
+    private readonly Action? _pin;
     private readonly DispatcherTimer _timer = new() { Interval = Lifetime };
     private Point? _pressedAt;
     private double _placedAtScale;
 
     /// <param name="workArea">Work area (physical pixels) of the monitor to show it on.</param>
     /// <param name="edit">Opens the screenshot in the editor.</param>
-    public CapturePreviewWindow(string path, BitmapSource image, PixelRect workArea, Action edit)
+    /// <param name="pin">Pins the screenshot where it was taken.</param>
+    public CapturePreviewWindow(string path, BitmapSource image, PixelRect workArea, Action edit, Action? pin = null)
     {
+        _pin = pin;
         _path = path;
         _image = image;
         _workArea = workArea;
@@ -101,6 +104,12 @@ public partial class CapturePreviewWindow : Window
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void Pin_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
+        _pin?.Invoke();
+    }
 
     private void Image_MouseDown(object sender, MouseButtonEventArgs e) => _pressedAt = e.GetPosition(this);
 

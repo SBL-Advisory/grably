@@ -120,6 +120,11 @@ These scripts click and type, so nobody may use the PC while they run. See [test
   - picking a colour on a 150 % monitor copies the exact pixel (compare with a known colour in Paint), in hex, rgb and hsl
   - Shift+click several colours, then Esc: all are copied, one per line; Recent colours in the tray copies them again
   - the ruler's guides stop at the edges of a button and a text field; dragging shows the size and diagonal, Enter copies it
+- [ ] **Pins** (#66):
+  - Capture and pin at 100 % and 150 %: the pin sits exactly over the pixels it came from
+  - drag, wheel zoom, Ctrl+wheel opacity, double-click and Esc close; the menu's Copy, Edit, Actual size, Close all
+  - Lock: clicks reach the app underneath; the tray's Unlock pins makes it clickable again
+  - pins show in a screenshot and a recording; Exit closes them
   - the recording bars, the scrolling capture panel and the corner preview have rounded corners with no dark square behind them, and stay out of recordings (`grably-dev exclusion-test`)
 - [ ] **Streaming real screen content** (#36): the bitrate stays near the quality's rate with a busy screen (a video playing). The test pattern is too simple to fill it: about 25 kb/s of the 3000 asked for.
 

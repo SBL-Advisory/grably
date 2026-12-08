@@ -506,7 +506,7 @@
                                     <ui:SymbolIcon Symbol="Copy24" />
                                 </MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem Header="Copy path" Click="CopyPath_Click">
+                            <MenuItem x:Name="PinItem" Header="Pin to screen" Click="Pin_Click">
                                 <MenuItem.Icon>
                                     <ui:SymbolIcon Symbol="DocumentCopy24" />
                                 </MenuItem.Icon>

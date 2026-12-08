@@ -47,6 +47,7 @@ public sealed class AppSettings
         [HotkeyAction.CaptureFixedSize] = HotkeyGesture.None,
         [HotkeyAction.PickColour] = HotkeyGesture.None,
         [HotkeyAction.Measure] = HotkeyGesture.None,
+        [HotkeyAction.CaptureAndPin] = HotkeyGesture.None,
     };
 
     /// <summary>

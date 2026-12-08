@@ -33,7 +33,7 @@ internal static class UiSnapshot
 {
     private const string Known =
         "Library, LibraryShowcase, LibraryList, LibrarySmall, LibraryLarge, LibraryFiltered, LibraryEmpty, Settings, SettingsConflict, SettingsYouTube, Editor, Trim, PreRecord, PreRecordUnavailable, "
-        + "PreLive, PreLiveYouTube, RecordingBar, LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust, OverlayFixedSize, OverlayPickColour, OverlayMeasure, OverlayMeasureArea";
+        + "PreLive, PreLiveYouTube, RecordingBar, LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust, OverlayFixedSize, OverlayPickColour, OverlayMeasure, OverlayMeasureArea, Pin";
 
     /// <summary>Tall enough for the whole Settings page in one image.</summary>
     private const double SettingsHeight = 3450;
@@ -105,6 +105,7 @@ internal static class UiSnapshot
                 "overlaymeasure" => RenderOverlay(OverlayScenario.Measure),
                 "overlaymeasurearea" => RenderOverlay(OverlayScenario.MeasureArea),
                 "editor" => RenderWindow(SampleEditor(services)),
+                "pin" => RenderWindow(SamplePin()),
                 "trim" => RenderWindow(SampleTrim(services, scratch, logger)),
                 _ => throw new ArgumentException($"Unknown window '{request.Window}'. Known: {Known}."),
             };
@@ -177,6 +178,15 @@ internal static class UiSnapshot
         bitmap.Render(visual);
         window.Close();
         return bitmap;
+    }
+
+    /// <summary>A pin of part of the synthetic desktop, placed off-screen (it places itself in physical pixels).</summary>
+    private static Window SamplePin()
+    {
+        var desktop = new PixelRect(0, 0, 1280, 800);
+        var image = SyntheticDesktop(desktop, new PixelRect(160, 120, 640, 420)).Crop(new PixelRect(120, 90, 520, 320));
+        var offscreen = new PixelPoint((int)SystemParameters.VirtualScreenLeft - 3000, (int)SystemParameters.VirtualScreenTop);
+        return new Capture.PinWindow(Imaging.BitmapConversion.ToBitmapSource(image), offscreen, image.Size);
     }
 
     private enum OverlayScenario

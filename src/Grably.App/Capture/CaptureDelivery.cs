@@ -13,7 +13,7 @@ namespace Grably.App.Capture;
 /// <summary>What happens to a finished screenshot: file, clipboard, library, then the editor or a preview.</summary>
 public sealed class CaptureDelivery(
     SettingsStore settings, AppPaths paths, EditorService editors, LibraryService library, UserNotifications notifications,
-    ILogger<CaptureDelivery> logger)
+    PinService pins, ILogger<CaptureDelivery> logger)
 {
     /// <summary>Saves (always first, so nothing is lost) and copies the capture. Returns the saved file's path.</summary>
     public string Deliver(CaptureResult capture)
@@ -62,7 +62,7 @@ public sealed class CaptureDelivery(
             case AfterCaptureAction.ShowPreview:
                 var monitor = MonitorService.GetMonitors().FirstOrDefault(m => m.Bounds.Contains(capture.Area.Center))
                     ?? MonitorService.GetMonitors()[0];
-                new CapturePreviewWindow(path, bitmap, monitor.WorkArea, () => editors.OpenCapture(capture, path)).Show();
+                new CapturePreviewWindow(path, bitmap, monitor.WorkArea, () => editors.OpenCapture(capture, path), () => pins.Pin(bitmap, capture.Area)).Show();
                 break;
 
             default:

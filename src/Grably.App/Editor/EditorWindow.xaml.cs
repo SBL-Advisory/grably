@@ -619,6 +619,8 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
 
     private void CopyText_Click(object sender, RoutedEventArgs e) => CopyText();
 
+    private void Pin_Click(object sender, RoutedEventArgs e) => _service.PinImage(_source, _editor.Document);
+
     /// <summary>The text of the screenshot itself (inside the crop), not of the annotations drawn over it.</summary>
     private void CopyText() => _ = _service.CopyTextAsync(_source, _editor.Document);
 

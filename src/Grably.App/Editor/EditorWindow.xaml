@@ -67,7 +67,7 @@
                     <ui:Button x:Name="DragButton" Appearance="Transparent" Icon="{ui:SymbolIcon ArrowExportUp24}" ToolTip="Drag this onto another app to share the image" PreviewMouseMove="DragButton_PreviewMouseMove" />
                     <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon Copy24}" ToolTip="Copy the image (Ctrl+C)" Click="Copy_Click" />
                     <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon ScanText24}" ToolTip="Copy the text in the image (Ctrl+Shift+C)" Click="CopyText_Click" />
-                    <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon SaveCopy24}" ToolTip="Save as (Ctrl+Shift+S)" Click="SaveAs_Click" />
+                    <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon Pin24}" ToolTip="Pin the image on the screen" AutomationProperties.Name="Pin to screen" Click="Pin_Click" />
                     <Button Margin="6,0,0,0" Height="40" Padding="18,0" Style="{StaticResource DlActionButton}" ToolTip="Save (Ctrl+S)" Click="Save_Click">
                         <StackPanel Orientation="Horizontal">
                             <ui:SymbolIcon Symbol="Save24" FontSize="16" Margin="0,0,8,0" />

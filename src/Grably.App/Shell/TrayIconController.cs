@@ -19,7 +19,8 @@ namespace Grably.App.Shell;
 /// recording state, at the exact pixel size Windows uses for the current display scaling.
 /// </summary>
 public sealed class TrayIconController(
-    AppCommands commands, SettingsStore settings, UserNotifications notifications, UpdateService updates, ILogger<TrayIconController> logger)
+    AppCommands commands, SettingsStore settings, UserNotifications notifications, UpdateService updates, Capture.PinService pins,
+    ILogger<TrayIconController> logger)
     : IDisposable
 {
     private static readonly TimeSpan FastRetry = TimeSpan.FromSeconds(2);
@@ -46,6 +47,7 @@ public sealed class TrayIconController(
         notifications.Requested += (_, message) => Notify(message);
         updates.Changed += OnUpdateReady;
         settings.Saved += OnSettingsSaved;
+        pins.Changed += OnPinsChanged;
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
 
         if (!TryCreate())
@@ -122,6 +124,7 @@ public sealed class TrayIconController(
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         updates.Changed -= OnUpdateReady;
         settings.Saved -= OnSettingsSaved;
+        pins.Changed -= OnPinsChanged;
         _icon?.Dispose();
         _icon = null;
         _currentImage?.Dispose();
@@ -137,6 +140,8 @@ public sealed class TrayIconController(
     }
 
     /// <summary>Hotkeys, the fixed size and the recent colours shown in the menu can change with any save.</summary>
+    private void OnPinsChanged(object? sender, EventArgs e) => OnSettingsSaved(sender, settings.Current);
+
     private void OnSettingsSaved(object? sender, AppSettings saved) => Application.Current?.Dispatcher.BeginInvoke(() =>
     {
         if (_icon is not null)
@@ -188,6 +193,16 @@ public sealed class TrayIconController(
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Pick a colour", SymbolRegular.Eyedropper24, commands.PickColour, hotkeys, HotkeyAction.PickColour));
         menu.Items.Add(Item("Measure", SymbolRegular.Ruler24, commands.Measure, hotkeys, HotkeyAction.Measure));
+        menu.Items.Add(Item("Capture and pin", SymbolRegular.Pin24, commands.CaptureAndPin, hotkeys, HotkeyAction.CaptureAndPin));
+        if (pins.AnyLocked)
+        {
+            menu.Items.Add(Item("Unlock pins", SymbolRegular.LockOpen24, commands.UnlockPins));
+        }
+
+        if (pins.Count > 0)
+        {
+            menu.Items.Add(Item("Close all pins", SymbolRegular.DismissCircle24, commands.CloseAllPins));
+        }
         if (RecentColoursMenu() is { } recent)
         {
             menu.Items.Add(recent);

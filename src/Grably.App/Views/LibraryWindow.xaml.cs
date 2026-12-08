@@ -66,6 +66,7 @@ public partial class LibraryWindow : FluentWindow
 
         menu.Items.Add(new Separator());
         menu.Items.Add(MenuEntry("Capture the last area again", SymbolRegular.ArrowRepeatAll24, _viewModel.RepeatLastAreaAsync));
+        menu.Items.Add(MenuEntry("Capture and pin to the screen", SymbolRegular.Pin24, _viewModel.CaptureAndPinAsync));
         menu.Items.Add(new Separator());
         foreach (var size in _viewModel.FixedSizes())
         {
@@ -140,11 +141,14 @@ public partial class LibraryWindow : FluentWindow
 
     private void CopyImage_Click(object sender, RoutedEventArgs e) => _viewModel.CopyImageCommand.Execute(Current);
 
+    private void Pin_Click(object sender, RoutedEventArgs e) => _viewModel.Pin(Current);
+
     /// <summary>The menu offers only what the selection can do: sound for recordings, an image for anything but sound.</summary>
     private void ItemMenu_Opened(object sender, RoutedEventArgs e)
     {
         SaveSoundItem.Visibility = Selected.Any(i => i.Item.Kind == LibraryItemKind.Recording) ? Visibility.Visible : Visibility.Collapsed;
         CopyImageItem.Visibility = Current?.IsSound == true ? Visibility.Collapsed : Visibility.Visible;
+        PinItem.Visibility = Current?.Item.Kind == LibraryItemKind.Screenshot ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void SaveSound_Click(object sender, RoutedEventArgs e)

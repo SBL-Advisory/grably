@@ -146,10 +146,31 @@ public class CaptureAreasTests
     }
 
     [Fact]
+    public void A_small_image_is_shown_at_its_own_size_in_the_middle()
+    {
+        var (area, zoom) = CaptureAreas.FitCentred(new PixelSize(400, 300), new PixelRect(0, 0, 1920, 1040));
+        Assert.Equal(1, zoom);
+        Assert.Equal(new PixelRect(760, 370, 400, 300), area);
+    }
+
+    [Fact]
+    public void A_large_image_is_shrunk_to_fit_but_keeps_its_shape()
+    {
+        var (area, zoom) = CaptureAreas.FitCentred(new PixelSize(3840, 2160), new PixelRect(-1920, 0, 1920, 1040));
+        Assert.Equal(1040 * 0.8 / 2160, zoom, 6);
+        Assert.Equal(832, area.Height);
+        Assert.Equal(1479, area.Width);
+        Assert.Equal(new PixelPoint(-960, 520), area.Center);
+    }
+
+    [Fact]
     public void The_new_capture_hotkeys_have_no_keys_by_default()
     {
         var defaults = AppSettings.DefaultHotkeys();
         Assert.True(defaults[Grably.Core.Hotkeys.HotkeyAction.RepeatLastArea].IsNone);
         Assert.True(defaults[Grably.Core.Hotkeys.HotkeyAction.CaptureFixedSize].IsNone);
+        Assert.True(defaults[Grably.Core.Hotkeys.HotkeyAction.PickColour].IsNone);
+        Assert.True(defaults[Grably.Core.Hotkeys.HotkeyAction.Measure].IsNone);
+        Assert.True(defaults[Grably.Core.Hotkeys.HotkeyAction.CaptureAndPin].IsNone);
     }
 }

@@ -53,6 +53,18 @@ public static class CaptureAreas
         lastLayout == currentLayout && PixelRect.TryParse(lastArea, out var area) && desktop.Contains(area) ? area : null;
 
     /// <summary>
+    /// Where an image goes when it is shown in the middle of <paramref name="workArea"/>: at its own size, or shrunk
+    /// (never enlarged) to take at most 80 % of it. Returns the area and the zoom (1 or less).
+    /// </summary>
+    public static (PixelRect Area, double Zoom) FitCentred(PixelSize size, PixelRect workArea)
+    {
+        var zoom = Math.Min(1, Math.Min(workArea.Width * 0.8 / size.Width, workArea.Height * 0.8 / size.Height));
+        var width = Math.Max(1, (int)Math.Round(size.Width * zoom));
+        var height = Math.Max(1, (int)Math.Round(size.Height * zoom));
+        return (new PixelRect(workArea.Center.X - (width / 2), workArea.Center.Y - (height / 2), width, height), zoom);
+    }
+
+    /// <summary>
     /// A <paramref name="size"/> area centred on <paramref name="centre"/>, moved to stay on the desktop and cut to
     /// it when it is larger than the desktop.
     /// </summary>

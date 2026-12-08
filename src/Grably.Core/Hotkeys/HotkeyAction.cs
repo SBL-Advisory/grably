@@ -27,4 +27,7 @@ public enum HotkeyAction
 
     /// <summary>Measure on the screen in pixels.</summary>
     Measure,
+
+    /// <summary>Pick an area and pin it on the screen (nothing is saved).</summary>
+    CaptureAndPin,
 }

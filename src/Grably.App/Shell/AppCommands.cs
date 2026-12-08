@@ -59,6 +59,9 @@ public sealed class AppCommands(
             case HotkeyAction.Measure:
                 Measure();
                 break;
+            case HotkeyAction.CaptureAndPin:
+                CaptureAndPin();
+                break;
             default:
                 logger.LogWarning("No command for hotkey action {Action}", action);
                 break;
@@ -142,6 +145,24 @@ public sealed class AppCommands(
     public void PickColour() => _ = services.GetRequiredService<ScreenToolsService>().PickColourAsync();
 
     public void Measure() => _ = services.GetRequiredService<ScreenToolsService>().MeasureAsync();
+
+    /// <summary>Picks an area and pins it where it is. Nothing is saved: a pin is for looking at.</summary>
+    public void CaptureAndPin() => _ = CaptureAndPinAsync();
+
+    public Task CaptureAndPinAsync() => screenshots.RunExclusiveAsync(async () =>
+    {
+        if (await screenshots.PickAreaAsync("Drag the area to pin, or click a window. Esc cancels.") is { } picked)
+        {
+            services.GetRequiredService<PinService>().Pin(picked.Image, picked.Area);
+        }
+    });
+
+    /// <summary>The Library dock's Capture and pin: like <see cref="CaptureFromLibraryAsync(CaptureKind)"/>.</summary>
+    public Task CaptureAndPinFromLibraryAsync() => WithLibraryHiddenAsync(CaptureAndPinAsync);
+
+    public void CloseAllPins() => services.GetRequiredService<PinService>().CloseAll();
+
+    public void UnlockPins() => services.GetRequiredService<PinService>().UnlockAll();
 
     /// <summary>A colour from the tray's Recent colours, copied again in the chosen format.</summary>
     public void CopyRecentColour(int rgb) => services.GetRequiredService<ScreenToolsService>().CopyRecent(rgb);

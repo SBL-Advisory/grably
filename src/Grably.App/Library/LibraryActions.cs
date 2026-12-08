@@ -18,7 +18,7 @@ namespace Grably.App.Library;
 /// <summary>What the library can do with its items. Every action reports problems to the user instead of throwing.</summary>
 public sealed class LibraryActions(
     LibraryService library, EditorService editors, TrimService trims, AppPaths paths, UserNotifications notifications,
-    ILogger<LibraryActions> logger)
+    PinService pins, ILogger<LibraryActions> logger)
 {
     /// <summary>Screenshots open in the image editor, videos in the trim editor, GIFs and sounds in the default app.</summary>
     public void Open(LibraryItem item)
@@ -76,6 +76,21 @@ public sealed class LibraryActions(
             var image = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
             ImageOutput.CopyToClipboard(image);
             notifications.Show("Image copied to the clipboard");
+        });
+    }
+
+    /// <summary>Pins a screenshot on the screen, in the middle of the monitor under the pointer.</summary>
+    public void Pin(LibraryItem item)
+    {
+        if (item.Kind != LibraryItemKind.Screenshot || !Exists(item))
+        {
+            return;
+        }
+
+        Try("pin the image", () =>
+        {
+            using var stream = File.OpenRead(item.FilePath!);
+            pins.PinCentred(BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad));
         });
     }
 

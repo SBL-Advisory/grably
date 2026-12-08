@@ -35,4 +35,18 @@ public static class WindowActions
     /// </summary>
     public static bool ExcludeFromCapture(nint hwnd) =>
         PInvoke.SetWindowDisplayAffinity(new HWND(hwnd), WINDOW_DISPLAY_AFFINITY.WDA_EXCLUDEFROMCAPTURE);
+
+    /// <summary>
+    /// Lets clicks pass through the window to whatever is under it (a locked pin), or makes it clickable again. The
+    /// window must already be layered (WPF windows with AllowsTransparency are).
+    /// </summary>
+    public static void SetClickThrough(nint hwnd, bool clickThrough)
+    {
+        var handle = new HWND(hwnd);
+        var style = (WINDOW_EX_STYLE)(uint)PInvoke.GetWindowLong(handle, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
+        style = clickThrough
+            ? style | WINDOW_EX_STYLE.WS_EX_TRANSPARENT | WINDOW_EX_STYLE.WS_EX_LAYERED
+            : style & ~WINDOW_EX_STYLE.WS_EX_TRANSPARENT;
+        _ = PInvoke.SetWindowLong(handle, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE, (int)(uint)style);
+    }
 }

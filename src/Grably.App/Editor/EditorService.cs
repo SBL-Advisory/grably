@@ -213,6 +213,10 @@ public sealed class EditorService(
         return area == new PixelRect(0, 0, original.Width, original.Height) ? original : original.Crop(area);
     }
 
+    /// <summary>Pins the edited image on the screen, in the middle of the monitor under the pointer.</summary>
+    public void PinImage(EditorDocumentSource source, AnnotationDocument document) =>
+        services.GetRequiredService<Capture.PinService>().PinCentred(AnnotationRenderer.Flatten(document, source.Original));
+
     public void CopyImage(EditorDocumentSource source, AnnotationDocument document)
     {
         try

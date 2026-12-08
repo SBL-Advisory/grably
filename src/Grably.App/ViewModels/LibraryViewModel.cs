@@ -708,6 +708,17 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     public Task RepeatLastAreaAsync() => _commands.CaptureFromLibraryAsync(repeatLastArea: true);
 
+    public Task CaptureAndPinAsync() => _commands.CaptureAndPinFromLibraryAsync();
+
+    /// <summary>The item menu's Pin to screen (screenshots only).</summary>
+    public void Pin(LibraryItemViewModel? item)
+    {
+        if (item is not null)
+        {
+            _actions.Pin(item.Item);
+        }
+    }
+
     public Task CaptureFixedSizeAsync(Core.Geometry.PixelSize size) => _commands.CaptureFromLibraryAsync(fixedSize: size);
 
     /// <summary>The fixed sizes the dock offers: the built-in ones, then the user's own.</summary>
