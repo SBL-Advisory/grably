@@ -105,6 +105,36 @@ public sealed partial class SettingsViewModel : ObservableObject
         new(Core.Imaging.ColourFormat.Hsl, "HSL (hsl(210, 40%, 17%))"),
     ];
 
+    /// <summary>The screenshot file name pattern; the example under it follows as it is typed.</summary>
+    public string ScreenshotPattern
+    {
+        get => Draft.Screenshot.FileNamePattern;
+        set
+        {
+            Draft.Screenshot.FileNamePattern = value;
+            OnPropertyChanged(nameof(ScreenshotNameExample));
+        }
+    }
+
+    public string RecordingPattern
+    {
+        get => Draft.Recording.FileNamePattern;
+        set
+        {
+            Draft.Recording.FileNamePattern = value;
+            OnPropertyChanged(nameof(RecordingNameExample));
+        }
+    }
+
+    public string ScreenshotNameExample => NameExample(Draft.Screenshot.FileNamePattern, "region", "png");
+
+    public string RecordingNameExample => NameExample(Draft.Recording.FileNamePattern, "recording", "mp4");
+
+    public static string PatternHelp => $"Use {Core.Capture.CaptureNaming.Tokens}. {{n}} counts up with each file.";
+
+    private string NameExample(string pattern, string kind, string extension) =>
+        $"For example: {Core.Capture.CaptureNaming.Format(pattern, new Core.Capture.NameContext(DateTime.Now, "Google Chrome", kind, 1280, 720, Draft.Capture.NextNumber))}.{extension}";
+
     public IReadOnlyList<Option<ImageFormat>> Formats { get; } = [new(ImageFormat.Png, "PNG (sharp, larger)"), new(ImageFormat.Jpeg, "JPEG (smaller)")];
 
     public IReadOnlyList<Option<int>> FrameRates { get; } = [new(15, "15 frames per second"), new(30, "30 frames per second"), new(60, "60 frames per second")];

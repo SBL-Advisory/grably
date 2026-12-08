@@ -136,6 +136,17 @@ public sealed class AppSettings
             Screenshot.FixedSize = ScreenshotSettings.DefaultFixedSize;
         }
         Recording.FrameRate = Recording.FrameRate is 15 or 30 or 60 ? Recording.FrameRate : 30;
+        if (string.IsNullOrWhiteSpace(Screenshot.FileNamePattern))
+        {
+            Screenshot.FileNamePattern = Grably.Core.Capture.CaptureNaming.DefaultPattern;
+        }
+
+        if (string.IsNullOrWhiteSpace(Recording.FileNamePattern))
+        {
+            Recording.FileNamePattern = Grably.Core.Capture.CaptureNaming.DefaultPattern;
+        }
+
+        Capture.NextNumber = Math.Max(1, Capture.NextNumber);
     }
 }
 
@@ -170,6 +181,9 @@ public sealed class CaptureStateSettings
 
     /// <summary>The last colours picked, newest first, as "#RRGGBB".</summary>
     public List<string> RecentColours { get; set; } = [];
+
+    /// <summary>What `{n}` in a file name pattern gives next; goes up only when a pattern uses it.</summary>
+    public int NextNumber { get; set; } = 1;
 }
 
 public sealed class LibrarySettings
@@ -212,6 +226,15 @@ public sealed class ScreenshotSettings
     public AfterCaptureAction AfterCapture { get; set; } = AfterCaptureAction.OpenEditor;
 
     public bool CopyToClipboard { get; set; } = true;
+
+    /// <summary>Also put the saved file's path on the clipboard (as text, next to the image when that is copied too).</summary>
+    public bool CopyPath { get; set; }
+
+    /// <summary>Pin every screenshot on the screen where it was taken.</summary>
+    public bool PinAfterCapture { get; set; }
+
+    /// <summary>How screenshot files are named (<see cref="Grably.Core.Capture.CaptureNaming.Format"/>).</summary>
+    public string FileNamePattern { get; set; } = Grably.Core.Capture.CaptureNaming.DefaultPattern;
 
     public ImageFormat Format { get; set; } = ImageFormat.Png;
 
@@ -261,6 +284,9 @@ public sealed class RecordingSettings
 {
     /// <summary>15, 30 or 60.</summary>
     public int FrameRate { get; set; } = 30;
+
+    /// <summary>How recording files are named (<see cref="Grably.Core.Capture.CaptureNaming.Format"/>).</summary>
+    public string FileNamePattern { get; set; } = Grably.Core.Capture.CaptureNaming.DefaultPattern;
 
     /// <summary>Downscale taller captures to this height; null keeps the source resolution.</summary>
     public int? MaxHeight { get; set; }

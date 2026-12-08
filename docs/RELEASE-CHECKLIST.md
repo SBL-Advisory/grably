@@ -125,6 +125,10 @@ These scripts click and type, so nobody may use the PC while they run. See [test
   - drag, wheel zoom, Ctrl+wheel opacity, double-click and Esc close; the menu's Copy, Edit, Actual size, Close all
   - Lock: clicks reach the app underneath; the tray's Unlock pins makes it clickable again
   - pins show in a screenshot and a recording; Exit closes them
+- [ ] **File names and after-capture actions** (#68):
+  - a pattern such as `{app} {date} {n}` names a screenshot and a recording as the Settings example says; the number goes up
+  - with "Also copy the file path" on: pasting into Notepad gives the path, into Paint the image
+  - "Pin every screenshot" pins each capture where it was taken
   - the recording bars, the scrolling capture panel and the corner preview have rounded corners with no dark square behind them, and stay out of recordings (`grably-dev exclusion-test`)
 - [ ] **Streaming real screen content** (#36): the bitrate stays near the quality's rate with a busy screen (a video playing). The test pattern is too simple to fill it: about 25 kb/s of the 3000 asked for.
 

@@ -42,7 +42,7 @@ public enum RecordingState
 public sealed class RecordingController(
     ScreenshotService screenshots, SettingsStore settings, AppPaths paths, HotkeyController hotkeys, GlobalHotkeyService globalHotkeys,
     TrayIconController tray, LibraryService library, Trim.TrimService trims, UserNotifications notifications, StreamKeyStore streamKeys,
-    YouTubeAccount youTube, AppSources apps, ILogger<RecordingController> logger)
+    YouTubeAccount youTube, AppSources apps, Capture.CaptureFileNames fileNames, ILogger<RecordingController> logger)
 {
     private static readonly Core.Hotkeys.HotkeyGesture Escape = Core.Hotkeys.HotkeyGesture.Parse("Esc");
 
@@ -612,7 +612,8 @@ public sealed class RecordingController(
         var ffmpeg = FfmpegLocator.Find();
         var videos = settings.Current.General.VideosFolder ?? paths.DefaultVideosFolder;
         Directory.CreateDirectory(videos);
-        var file = CaptureNaming.UniquePath(videos, started, "mp4");
+        var file = fileNames.NewPath(videos, settings.Current.Recording.FileNamePattern,
+            new NameContext(started, session.Source?.AppName ?? session.Source?.ProcessName, "recording", session.Width, session.Height), "mp4");
         if (await ScreenRecorder.SaveAsMp4Async(ffmpeg, session, folder, file) is { } error)
         {
             logger.LogError("Saving the recording failed: {Error}", error);

@@ -107,6 +107,12 @@
                 <ui:CardControl Header="Copy every screenshot to the clipboard" Icon="{ui:SymbolIcon Copy24}">
                     <ui:ToggleSwitch IsChecked="{Binding Draft.Screenshot.CopyToClipboard}" />
                 </ui:CardControl>
+                <ui:CardControl Header="Also copy the file path" Icon="{ui:SymbolIcon DocumentCopy24}">
+                    <ui:ToggleSwitch IsChecked="{Binding Draft.Screenshot.CopyPath}" />
+                </ui:CardControl>
+                <ui:CardControl Header="Pin every screenshot where it was taken" Icon="{ui:SymbolIcon Pin24}">
+                    <ui:ToggleSwitch IsChecked="{Binding Draft.Screenshot.PinAfterCapture}" />
+                </ui:CardControl>
                 <ui:CardControl Icon="{ui:SymbolIcon SelectObject24}">
                     <ui:CardControl.Header>
                         <StackPanel>
@@ -138,6 +144,25 @@
 
                 <!-- Files -->
                 <TextBlock Style="{StaticResource Section}" Text="Files" />
+                <ui:CardControl Icon="{ui:SymbolIcon Rename24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Screenshot file names" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding ScreenshotNameExample}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding PatternHelp, Mode=OneTime}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:TextBox Width="240" AutomationProperties.Name="Screenshot file names" Text="{Binding ScreenshotPattern, UpdateSourceTrigger=PropertyChanged}" />
+                </ui:CardControl>
+                <ui:CardControl Icon="{ui:SymbolIcon Rename24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Recording file names" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding RecordingNameExample}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:TextBox Width="240" AutomationProperties.Name="Recording file names" Text="{Binding RecordingPattern, UpdateSourceTrigger=PropertyChanged}" />
+                </ui:CardControl>
                 <ui:CardControl Icon="{ui:SymbolIcon Folder24}">
                     <ui:CardControl.Header>
                         <StackPanel>
