@@ -116,6 +116,9 @@
                 <ui:CardControl Header="Upload every screenshot and copy its link (Settings > Sharing)" Icon="{ui:SymbolIcon CloudArrowUp24}">
                     <ui:ToggleSwitch IsChecked="{Binding Draft.Screenshot.UploadAfterCapture}" />
                 </ui:CardControl>
+                <ui:CardControl Header="Step capture also saves each step as its own screenshot" Icon="{ui:SymbolIcon Steps24}">
+                    <ui:ToggleSwitch IsChecked="{Binding Draft.Screenshot.SaveEachStep}" />
+                </ui:CardControl>
                 <ui:CardControl Icon="{ui:SymbolIcon SelectObject24}">
                     <ui:CardControl.Header>
                         <StackPanel>
@@ -128,7 +131,13 @@
                 <ui:CardControl Header="Include the mouse pointer" Icon="{ui:SymbolIcon Cursor24}">
                     <ui:ToggleSwitch IsChecked="{Binding Draft.Screenshot.IncludeCursor}" />
                 </ui:CardControl>
-                <ui:CardControl Header="Wait before capturing" Icon="{ui:SymbolIcon Timer24}">
+                <ui:CardControl Icon="{ui:SymbolIcon Timer24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Wait before capturing" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="For an area, you pick it first; the countdown starts after." TextWrapping="Wrap" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
                     <ComboBox Style="{StaticResource Choice}" ItemsSource="{Binding Delays}" SelectedValue="{Binding Draft.Screenshot.DelaySeconds}" />
                 </ui:CardControl>
                 <ui:CardControl Icon="{ui:SymbolIcon ResizeLarge24}">
@@ -279,6 +288,28 @@
                         <ComboBox Margin="0,0,8,0" MinWidth="150" DisplayMemberPath="Label" SelectedValuePath="Value" ItemsSource="{Binding WebcamShapes}" SelectedValue="{Binding Draft.Recording.WebcamShape}" />
                         <ComboBox MinWidth="110" DisplayMemberPath="Label" SelectedValuePath="Value" ItemsSource="{Binding WebcamSizes}" SelectedValue="{Binding Draft.Recording.WebcamSize}" />
                     </StackPanel>
+                </ui:CardControl>
+
+                <!-- Captions -->
+                <TextBlock Style="{StaticResource Section}" Text="Captions" />
+                <ui:CardControl Icon="{ui:SymbolIcon ClosedCaption24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Speech model" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Text="{Binding CaptionStatus}" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:Button Content="Stop" Margin="0,0,8,0" Command="{Binding StopCaptionsCommand}" Visibility="{Binding IsMakingCaptions, Converter={StaticResource Visible}}" />
+                        <ui:Button Content="Remove" Margin="0,0,8,0" ToolTip="Delete the downloaded speech model" Command="{Binding RemoveCaptionModelCommand}" Visibility="{Binding CanRemoveCaptionModel, Converter={StaticResource Visible}}" />
+                        <ComboBox MinWidth="240" DisplayMemberPath="Label" SelectedValuePath="Value" ItemsSource="{Binding CaptionModels}" SelectedValue="{Binding CaptionModel}" AutomationProperties.Name="Speech model" />
+                    </StackPanel>
+                </ui:CardControl>
+                <ui:CardControl Header="Language spoken in recordings" Icon="{ui:SymbolIcon LocalLanguage24}">
+                    <ComboBox Style="{StaticResource Choice}" ItemsSource="{Binding CaptionLanguages}" SelectedValue="{Binding Draft.Recording.CaptionLanguage}" AutomationProperties.Name="Language spoken in recordings" />
+                </ui:CardControl>
+                <ui:CardControl Header="Make captions for every new recording" Icon="{ui:SymbolIcon Subtitles24}">
+                    <ui:ToggleSwitch IsChecked="{Binding Draft.Recording.CaptionNewRecordings}" AutomationProperties.Name="Make captions for every new recording" />
                 </ui:CardControl>
 
                 <!-- Live streaming -->

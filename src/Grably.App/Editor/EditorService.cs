@@ -375,7 +375,7 @@ public sealed class EditorService(
             logger.LogWarning("{Count} annotation(s) of unknown kinds were left out of {Name}", source.Document.SkippedItems, source.DisplayName);
         }
 
-        window.SizeToImage();
+        Views.WindowPlacement.CenterOnMonitor(window, window.SizeForImage);
         _open.Add(window);
         window.Closed += (_, _) => _open.Remove(window);
         window.Show();

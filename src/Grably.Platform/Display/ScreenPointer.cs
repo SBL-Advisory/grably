@@ -15,4 +15,9 @@ public static class ScreenPointer
     public static bool PlaceTopmost(nint hwnd, PixelRect bounds) =>
         PInvoke.SetWindowPos(new HWND(hwnd), HWND.HWND_TOPMOST, bounds.X, bounds.Y, bounds.Width, bounds.Height,
             SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_SHOWWINDOW);
+
+    /// <summary>Moves and sizes a window to <paramref name="bounds"/> (physical pixels), leaving its z-order alone.</summary>
+    public static bool Place(nint hwnd, PixelRect bounds) =>
+        PInvoke.SetWindowPos(new HWND(hwnd), HWND.Null, bounds.X, bounds.Y, bounds.Width, bounds.Height,
+            SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER);
 }

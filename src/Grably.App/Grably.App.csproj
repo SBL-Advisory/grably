@@ -53,6 +53,9 @@
     <PackageReference Include="Velopack" />
     <PackageReference Include="VirtualizingWrapPanel" />
     <PackageReference Include="WPF-UI" />
+    <!-- Speech recognition for captions: the CPU build, and the one for processors without AVX. -->
+    <PackageReference Include="Whisper.net.Runtime" />
+    <PackageReference Include="Whisper.net.Runtime.NoAvx" />
   </ItemGroup>
 
   <ItemGroup>

@@ -62,6 +62,12 @@ public sealed class AppCommands(
             case HotkeyAction.CaptureAndPin:
                 CaptureAndPin();
                 break;
+            case HotkeyAction.StepCapture:
+                StepCapture();
+                break;
+            case HotkeyAction.ToggleDraw:
+                services.GetRequiredService<Recording.RecordingController>().ToggleDraw();
+                break;
             default:
                 logger.LogWarning("No command for hotkey action {Action}", action);
                 break;
@@ -159,6 +165,12 @@ public sealed class AppCommands(
 
     /// <summary>The Library dock's Capture and pin: like <see cref="CaptureFromLibraryAsync(CaptureKind)"/>.</summary>
     public Task CaptureAndPinFromLibraryAsync() => WithLibraryHiddenAsync(CaptureAndPinAsync);
+
+    /// <summary>Starts a step capture, or finishes the one running.</summary>
+    public void StepCapture() => _ = services.GetRequiredService<StepCaptureService>().ToggleAsync();
+
+    /// <summary>The Library dock's Step capture: like <see cref="CaptureFromLibraryAsync(CaptureKind)"/>, but the Library comes back only once the guide is made.</summary>
+    public Task StepCaptureFromLibraryAsync() => WithLibraryHiddenAsync(() => services.GetRequiredService<StepCaptureService>().ToggleAsync());
 
     public void CloseAllPins() => services.GetRequiredService<PinService>().CloseAll();
 

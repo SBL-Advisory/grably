@@ -18,7 +18,8 @@ try {
     foreach ($shot in @(
             @{ Window = 'LibraryShowcase'; File = 'library.png'; Theme = 'light' },
             @{ Window = 'Editor'; File = 'editor.png'; Theme = 'dark' },
-            @{ Window = 'Trim'; File = 'trim.png'; Theme = 'dark' })) {
+            @{ Window = 'EditorBeautify'; File = 'beautify.png'; Theme = 'light' },
+            @{ Window = 'Trim'; File = 'trim.png'; Theme = 'light' })) {
         # Grably.exe is a windowed program, so PowerShell would not wait for it with &.
         $run = Start-Process $grably -ArgumentList '--ui-snapshot', $shot.Window, '--out', "`"$images\$($shot.File)`"", '--theme', $shot.Theme -Wait -PassThru
         if ($run.ExitCode) { throw "The $($shot.Window) snapshot failed (exit code $($run.ExitCode))" }

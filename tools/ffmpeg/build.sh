@@ -13,7 +13,7 @@ set -euo pipefail
 
 OUT="${1:?usage: build.sh <output folder>}"
 SCRIPT_SHA256="$(sha256sum "$0" | cut -d' ' -f1)"
-NAME="grably-ffmpeg-9.0.2-2"
+NAME="grably-ffmpeg-9.0.2-3"
 
 FFMPEG_URL="https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz"
 FFMPEG_SHA256="8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e"
@@ -37,7 +37,8 @@ JOBS="$(nproc)"
 # What Grably asks of ffmpeg (FfmpegArguments, VideoEncoders, the DevCli and the tests). Anything new must be added here.
 ENCODERS="h264_nvenc,hevc_nvenc,h264_qsv,hevc_qsv,h264_amf,hevc_amf,h264_mf,hevc_mf,aac,mpeg4,png,bmp,gif,rawvideo,wrapped_avframe,pcm_s16le,pcm_f32le"
 DECODERS="h264,hevc,mpeg4,aac,gif,png,bmp,rawvideo,wrapped_avframe,pcm_f32le,pcm_s16le"
-MUXERS="mp4,mov,matroska,gif,image2,image2pipe,null,rawvideo,flv,tee,fifo"
+# pcm_f32le (-f f32le): 16 kHz mono float samples for speech recognition (captions).
+MUXERS="mp4,mov,matroska,gif,image2,image2pipe,null,rawvideo,flv,tee,fifo,pcm_f32le"
 DEMUXERS="mov,matroska,gif,image2,rawvideo,pcm_f32le,wav,flv"
 # Live streaming (RTMP, and RTMPS over Windows' own TLS, Schannel); flv is also read back by grably-dev stream-test.
 PROTOCOLS="file,pipe,tcp,tls,rtmp,rtmps"

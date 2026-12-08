@@ -48,6 +48,8 @@ public sealed class AppSettings
         [HotkeyAction.PickColour] = HotkeyGesture.None,
         [HotkeyAction.Measure] = HotkeyGesture.None,
         [HotkeyAction.CaptureAndPin] = HotkeyGesture.None,
+        [HotkeyAction.StepCapture] = HotkeyGesture.None,
+        [HotkeyAction.ToggleDraw] = HotkeyGesture.None,
     };
 
     /// <summary>
@@ -136,6 +138,16 @@ public sealed class AppSettings
             Screenshot.FixedSize = ScreenshotSettings.DefaultFixedSize;
         }
         Recording.FrameRate = Recording.FrameRate is 15 or 30 or 60 ? Recording.FrameRate : 30;
+        if (!Speech.SpeechLanguages.IsKnown(Recording.CaptionLanguage))
+        {
+            Recording.CaptionLanguage = Speech.SpeechLanguages.Automatic;
+        }
+
+        if (!Enum.IsDefined(Recording.CaptionModel))
+        {
+            Recording.CaptionModel = Speech.SpeechModelSize.Standard;
+        }
+
         if (string.IsNullOrWhiteSpace(Screenshot.FileNamePattern))
         {
             Screenshot.FileNamePattern = Grably.Core.Capture.CaptureNaming.DefaultPattern;
@@ -239,6 +251,9 @@ public sealed class ScreenshotSettings
     /// <summary>Upload every screenshot with the custom uploader and copy its link.</summary>
     public bool UploadAfterCapture { get; set; }
 
+    /// <summary>A step capture also saves every step as its own screenshot, besides the guide.</summary>
+    public bool SaveEachStep { get; set; }
+
     /// <summary>How screenshot files are named (<see cref="Grably.Core.Capture.CaptureNaming.Format"/>).</summary>
     public string FileNamePattern { get; set; } = Grably.Core.Capture.CaptureNaming.DefaultPattern;
 
@@ -327,6 +342,15 @@ public sealed class RecordingSettings
     public WebcamShape WebcamShape { get; set; } = WebcamShape.Circle;
 
     public WebcamSize WebcamSize { get; set; } = WebcamSize.Medium;
+
+    /// <summary>The speech model captions use; downloaded the first time it is needed.</summary>
+    public Speech.SpeechModelSize CaptionModel { get; set; } = Speech.SpeechModelSize.Standard;
+
+    /// <summary>The language spoken in recordings: a code from <see cref="Speech.SpeechLanguages"/>, or "auto" to detect it.</summary>
+    public string CaptionLanguage { get; set; } = Speech.SpeechLanguages.Automatic;
+
+    /// <summary>Make captions for every new recording once it is saved.</summary>
+    public bool CaptionNewRecordings { get; set; }
 }
 
 public sealed class StreamingSettings

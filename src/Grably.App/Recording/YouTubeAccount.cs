@@ -54,6 +54,13 @@ public sealed class YouTubeAccount : IDisposable
     public bool IsChosen(Core.Settings.StreamingSettings streaming) =>
         IsAvailable && streaming.Method == Core.Settings.StreamingMethod.YouTubeAccount;
 
+    /// <summary>
+    /// Going live can start now: signed in, when signing in to YouTube is the chosen way, otherwise a stream key is
+    /// saved. Go live is offered in the Library and the tray only then.
+    /// </summary>
+    public bool IsReadyToGoLive(Core.Settings.StreamingSettings streaming, StreamKeyStore streamKeys) =>
+        IsChosen(streaming) ? IsSignedIn : streamKeys.HasKey;
+
     /// <summary>The channel's name, or null when signed out.</summary>
     public string? ChannelTitle => _signIn?.ChannelTitle;
 

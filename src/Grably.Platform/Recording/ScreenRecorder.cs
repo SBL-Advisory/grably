@@ -65,6 +65,12 @@ public sealed record RecorderOptions
     /// <summary>Test pattern only: pointer moves, clicks and keys at recording times, for the effects test.</summary>
     public IReadOnlyList<ScriptedInput>? TestInput { get; init; }
 
+    /// <summary>What the user draws on the screen during the recording, drawn into every frame (screen pixels).</summary>
+    public DrawTimeline? Drawings { get; init; }
+
+    /// <summary>True while the pointer draws instead of clicking (any thread): those clicks get no click ring.</summary>
+    public Func<bool>? DrawingNow { get; init; }
+
     public required string Ffmpeg { get; init; }
 
     /// <summary>Where the session folder (session.json and the Matroska intermediate) is created.</summary>
@@ -207,6 +213,9 @@ public sealed class ScreenRecorder : IAsyncDisposable
     public TimeSpan Elapsed => _clock.Elapsed;
 
     public bool IsPaused => _clock.IsPaused;
+
+    /// <summary>The recording's clock now (pauses left out), or null before it starts and while paused.</summary>
+    public TimeSpan? RecordingTime => _clock.At(_clock.Now());
 
     /// <summary>Audio tracks that could not be started (no microphone, for example); the recording goes on without them.</summary>
     public IReadOnlyList<string> Warnings { get; private init; } = [];
@@ -726,8 +735,8 @@ public sealed class ScreenRecorder : IAsyncDisposable
             _input = new InputMonitor(mouse: o.ShowClicks, keyboard: o.Keystrokes != KeystrokeMode.Off);
             _input.ButtonDown += (position, button) =>
             {
-                // Only clicks on what is being recorded.
-                if (_lastArea.Value.Contains(position) && _clock.At(_clock.Now()) is { } at)
+                // Only clicks on what is being recorded, and not the ones that draw (a ring at each stroke's start).
+                if (_lastArea.Value.Contains(position) && _options.DrawingNow?.Invoke() != true && _clock.At(_clock.Now()) is { } at)
                 {
                     _effects.AddClick(position, button, at);
                 }
@@ -759,9 +768,10 @@ public sealed class ScreenRecorder : IAsyncDisposable
     /// <summary>What to draw over the frame at recording time <paramref name="now"/>, or null when nothing.</summary>
     private OverlayState? Overlay(TimeSpan now)
     {
-        if (_effects is null && _options.Webcam is null)
+        var strokes = _options.Drawings?.At(now) ?? [];
+        if (_effects is null && _options.Webcam is null && strokes.Count == 0)
         {
-            return null;
+            return null; // nothing drawn on the screen (yet): frames go out untouched
         }
 
         if (_options.TestInput is { } script)
@@ -790,6 +800,7 @@ public sealed class ScreenRecorder : IAsyncDisposable
             Webcam = _options.Webcam?.Latest,
             WebcamRect = _options.WebcamScreenRect?.Invoke(),
             WebcamShape = _options.WebcamShape,
+            Strokes = strokes,
         };
     }
 

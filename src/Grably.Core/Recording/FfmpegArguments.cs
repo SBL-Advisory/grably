@@ -314,6 +314,28 @@ public static class FfmpegArguments
 
     private static string Seconds(TimeSpan time) => time.TotalSeconds.ToString("0.######", CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// The sound of a video as speech recognition takes it: every track mixed to one channel at 16 kHz, as raw 32-bit
+    /// floats on stdout (the f32le muxer, pcm_f32le encoder). A recording with system sound and a microphone has two
+    /// tracks; both are mixed so neither the narration nor the video's own speech is missed.
+    /// </summary>
+    public static IReadOnlyList<string> SpeechSamples(string video, int audioTracks)
+    {
+        var args = new List<string> { "-hide_banner", "-loglevel", "error", "-i", video, "-vn" };
+        if (audioTracks > 1)
+        {
+            var inputs = string.Concat(Enumerable.Range(0, audioTracks).Select(i => $"[0:a:{i}]"));
+            args.AddRange(["-filter_complex", $"{inputs}amix=inputs={Number(audioTracks)}:normalize=0[a]", "-map", "[a]"]);
+        }
+        else
+        {
+            args.AddRange(["-map", "0:a:0"]);
+        }
+
+        args.AddRange(["-ac", "1", "-ar", "16000", "-c:a", "pcm_f32le", "-f", "f32le", "-"]);
+        return args;
+    }
+
     /// <summary>One frame at <paramref name="seconds"/> as an image (checks and previews).</summary>
     public static IReadOnlyList<string> ExtractFrame(string video, double seconds, string output) =>
         ["-hide_banner", "-loglevel", "error", "-ss", seconds.ToString("0.###", CultureInfo.InvariantCulture), "-i", video, "-frames:v", "1", "-y", output];

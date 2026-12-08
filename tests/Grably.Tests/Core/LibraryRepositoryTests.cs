@@ -321,11 +321,32 @@ public sealed class LibraryRepositoryTests : IDisposable
         Assert.Equal(("Old shot", "chrome", 800, 1234L), (item.Title, item.SourceApp, item.Width, item.Bytes));
         Assert.Null(item.SourceAppName);
         Assert.Null(item.ShareUrl);
+        Assert.Null(item.Transcript);
         Assert.Equal(new LibraryAppCount("chrome", 1), Assert.Single(repository.AppCounts()));
         repository.Add(Shot("new", DateTime.UtcNow) with { SourceAppName = "Visual Studio Code" });
         Assert.Equal(["new", "Old shot"], repository.Query(new LibraryQuery()).Select(i => i.Title));
         Assert.Equal("new", Assert.Single(repository.Query(new LibraryQuery("visual studio"))).Title); // the rebuilt index has the name
         Assert.Equal("Old shot", Assert.Single(repository.Query(new LibraryQuery("chrome"))).Title); // and still the old items
+    }
+
+    [Fact]
+    public void Words_said_in_a_recording_are_found_by_search_and_survive_a_rename()
+    {
+        var repository = new LibraryRepository(DbPath);
+        var id = repository.Add(Shot("demo", DateTime.UtcNow) with { Kind = LibraryItemKind.Recording, FilePath = Path.Combine(_folder, "Videos", "demo.mp4") });
+        repository.Add(Shot("other", DateTime.UtcNow));
+        Assert.Empty(repository.Query(new LibraryQuery("invoice")));
+
+        repository.SetTranscript(id, "Here is how the quarterly invoice is approved.");
+
+        var found = Assert.Single(repository.Query(new LibraryQuery("invoice approv")));
+        Assert.Equal("demo", found.Title);
+        repository.Update(found with { Title = "renamed", FilePath = Path.Combine(_folder, "Videos", "renamed.mp4") });
+        Assert.Equal("renamed", Assert.Single(repository.Query(new LibraryQuery("quarterly"))).Title);
+        Assert.Equal("Here is how the quarterly invoice is approved.", repository.Get(id)!.Transcript);
+
+        repository.SetTranscript(id, null);
+        Assert.Empty(repository.Query(new LibraryQuery("invoice")));
     }
 
     [Fact]

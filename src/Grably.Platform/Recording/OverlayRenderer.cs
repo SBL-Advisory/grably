@@ -31,10 +31,13 @@ public sealed record OverlayState
 
     /// <summary>Show the camera like a mirror (what people expect of their own picture).</summary>
     public bool MirrorWebcam { get; init; } = true;
+
+    /// <summary>What the user has drawn on the screen and is showing now, oldest first.</summary>
+    public IReadOnlyList<VisibleStroke> Strokes { get; init; } = [];
 }
 
 /// <summary>
-/// Draws cursor effects, the keystroke caption and the webcam over a frame with Direct2D. Sizes are given in screen
+/// Draws drawings, cursor effects, the keystroke caption and the webcam over a frame with Direct2D. Sizes are given in screen
 /// pixels and scaled with the picture, so effects look the same whatever the output size.
 /// </summary>
 internal sealed class OverlayRenderer(ID2D1Factory1 factory) : IDisposable
@@ -50,12 +53,27 @@ internal sealed class OverlayRenderer(ID2D1Factory1 factory) : IDisposable
     private float _captionSize;
     private ID2D1Bitmap1? _webcam;
     private long _webcamVersion = -1;
+    private ID2D1StrokeStyle? _round;
+
+    // Pen and highlighter shapes in screen pixels, kept while their stroke shows: a finished stroke never changes, so
+    // it is built once instead of once a frame. Keyed by stroke id; the point count and last point tell a change.
+    private readonly Dictionary<long, (int Count, PixelPoint Last, ID2D1PathGeometry Path)> _paths = [];
+    private readonly HashSet<long> _drawn = [];
 
     /// <param name="map">Screen pixel to frame position.</param>
     /// <param name="scale">Frame pixels per screen pixel.</param>
     public void Draw(ID2D1DeviceContext dc, OverlayState state, Func<PixelPoint, Vector2> map, float scale, int frameWidth, int frameHeight)
     {
+        // Drawings under the camera, as on the screen, where the bubble stays above the drawing surface.
+        _drawn.Clear();
+        foreach (var stroke in state.Strokes)
+        {
+            DrawStroke(dc, stroke, map, scale);
+        }
+
+        ForgetPaths(keep: _drawn);
         DrawWebcam(dc, state, map, scale);
+
         if (state.Cursor is { } cursor)
         {
             // A ring around the pointer, not a disc over it: the pointer keeps its own colours.
@@ -82,6 +100,9 @@ internal sealed class OverlayRenderer(ID2D1Factory1 factory) : IDisposable
     public void Dispose()
     {
         _webcam?.Dispose();
+        _round?.Dispose();
+        _drawn.Clear();
+        ForgetPaths(keep: _drawn);
         _captionFormat?.Dispose();
         _write.Dispose();
     }
@@ -141,6 +162,103 @@ internal sealed class OverlayRenderer(ID2D1Factory1 factory) : IDisposable
         dc.PopLayer();
         using var edge = dc.CreateSolidColorBrush(new Color4(1, 1, 1, 0.85f));
         dc.DrawGeometry(mask, edge, 3 * Math.Max(1, scale));
+    }
+
+    /// <summary>
+    /// One drawn stroke: a smooth polyline for the pen and highlighter (one geometry, so a see-through highlighter does
+    /// not darken where it crosses itself), a line with a head for an arrow, an outline for a rectangle.
+    /// </summary>
+    private void DrawStroke(ID2D1DeviceContext dc, VisibleStroke stroke, Func<PixelPoint, Vector2> map, float scale)
+    {
+        _round ??= factory.CreateStrokeStyle(
+            new StrokeStyleProperties { StartCap = CapStyle.Round, EndCap = CapStyle.Round, DashCap = CapStyle.Round, LineJoin = LineJoin.Round, MiterLimit = 10 });
+        var alpha = stroke.Colour.A / 255f * (float)stroke.Opacity * (stroke.Tool == DrawTool.Highlighter ? (float)DrawTimeline.HighlighterOpacity : 1f);
+        using var brush = dc.CreateSolidColorBrush(new Color4(stroke.Colour.R / 255f, stroke.Colour.G / 255f, stroke.Colour.B / 255f, alpha));
+        var width = (float)stroke.Thickness * scale;
+        var points = stroke.Points;
+        var start = map(points[0]);
+        var end = map(points[^1]);
+        switch (stroke.Tool)
+        {
+            case DrawTool.Rectangle:
+                dc.DrawRectangle(
+                    new Vortice.RawRectF(Math.Min(start.X, end.X), Math.Min(start.Y, end.Y), Math.Max(start.X, end.X), Math.Max(start.Y, end.Y)),
+                    brush, width, _round);
+                break;
+            case DrawTool.Arrow:
+                var direction = end - start;
+                var length = direction.Length();
+                dc.DrawLine(start, end, brush, width, _round);
+                if (length > 0.5f)
+                {
+                    // The head grows with the line's width and never outgrows a short arrow.
+                    var head = Math.Min(length * 0.6f, (width * 3) + (12 * scale));
+                    var back = direction / length * head;
+                    var side = new Vector2(-back.Y, back.X) * 0.55f;
+                    dc.DrawLine(end, end - back + side, brush, width, _round);
+                    dc.DrawLine(end, end - back - side, brush, width, _round);
+                }
+
+                break;
+            default:
+                if (points.Count == 1)
+                {
+                    dc.FillEllipse(new Ellipse(start, width / 2, width / 2), brush);
+                    break;
+                }
+
+                // The shape is kept in screen pixels and placed with a transform: the map is a scale and a shift.
+                var path = PathFor(stroke);
+                var origin = map(new PixelPoint(0, 0));
+                dc.Transform = Matrix3x2.CreateScale(scale) * Matrix3x2.CreateTranslation(origin);
+                dc.DrawGeometry(path, brush, (float)stroke.Thickness, _round);
+                dc.Transform = Matrix3x2.Identity;
+                break;
+        }
+    }
+
+    private ID2D1PathGeometry PathFor(VisibleStroke stroke)
+    {
+        var points = stroke.Points;
+        _drawn.Add(stroke.Id);
+        if (_paths.TryGetValue(stroke.Id, out var cached) && cached.Count == points.Count && cached.Last == points[^1])
+        {
+            return cached.Path;
+        }
+
+        cached.Path?.Dispose();
+        var path = factory.CreatePathGeometry();
+        using (var sink = path.Open())
+        {
+            sink.BeginFigure(new Vector2(points[0].X, points[0].Y), FigureBegin.Hollow);
+            var rest = new Vector2[points.Count - 1];
+            for (var i = 1; i < points.Count; i++)
+            {
+                rest[i - 1] = new Vector2(points[i].X, points[i].Y);
+            }
+
+            sink.AddLines(rest);
+            sink.EndFigure(FigureEnd.Open);
+            sink.Close();
+        }
+
+        _paths[stroke.Id] = (points.Count, points[^1], path);
+        return path;
+    }
+
+    /// <summary>Lets go of the shapes of strokes no longer showing.</summary>
+    private void ForgetPaths(IReadOnlySet<long> keep)
+    {
+        if (_paths.Count == keep.Count)
+        {
+            return; // every kept shape was drawn this frame
+        }
+
+        foreach (var id in _paths.Keys.Where(id => !keep.Contains(id)).ToList())
+        {
+            _paths[id].Path.Dispose();
+            _paths.Remove(id);
+        }
     }
 
     /// <summary>The caption as a dark pill at the bottom middle of the frame.</summary>
