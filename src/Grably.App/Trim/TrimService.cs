@@ -70,6 +70,7 @@ public sealed class TrimService(
         var window = new TrimWindow(this, video, ffmpeg, logger);
         _open.Add(window);
         window.Closed += (_, _) => _open.Remove(window);
+        Views.WindowPlacement.CenterOnMonitor(window);
         window.Show();
         _ = window.LoadAsync();
     }

@@ -108,15 +108,20 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
 
     public AnnotationEditor Editor => _editor;
 
-    /// <summary>Picks a starting window size that shows the image at 100 % when it fits on the screen.</summary>
-    public void SizeToImage()
+    /// <summary>Below this the tool and action bars wrap over each other and leave the picture a sliver.</summary>
+    private static readonly Size SmallestStart = new(1100, 720);
+
+    /// <summary>
+    /// The starting window size, in device-independent units on a monitor at <paramref name="scale"/>, that shows the
+    /// image at 100 % below the bars, and never so small that the bars crowd it out (WindowPlacement keeps it inside
+    /// the monitor).
+    /// </summary>
+    public Size SizeForImage(double scale)
     {
-        var work = SystemParameters.WorkArea;
-        var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
         var output = _editor.Document.OutputArea; // with a frame, the picture and its background
-        var wanted = new Size((output.Width / dpi) + 120, (output.Height / dpi) + 230);
-        Width = Math.Clamp(wanted.Width, MinWidth, work.Width * 0.9);
-        Height = Math.Clamp(wanted.Height, MinHeight, work.Height * 0.9);
+        return new Size(
+            Math.Max(SmallestStart.Width, (output.Width / scale) + 120),
+            Math.Max(SmallestStart.Height, (output.Height / scale) + 330));
     }
 
     // ------------------------------------------------------------------------------------------------- tools

@@ -33,7 +33,7 @@ internal static class UiSnapshot
 {
     private const string Known =
         "Library, LibraryShowcase, LibraryList, LibrarySmall, LibraryLarge, LibraryFiltered, LibraryEmpty, Settings, SettingsConflict, SettingsYouTube, Editor, EditorBeautify, EditorSmartRedact, Trim, PreRecord, PreRecordUnavailable, "
-        + "PreLive, PreLiveYouTube, RecordingBar, LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust, OverlayFixedSize, OverlayPickColour, OverlayMeasure, OverlayMeasureArea, Pin, StepCapture, RecordingBarDraw";
+        + "PreLive, PreLiveYouTube, RecordingBar, LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust, OverlayFixedSize, OverlayPickColour, OverlayMeasure, OverlayMeasureArea, Pin, StepCapture, RecordingBarDraw, RecordingArea, EditorPlacement";
 
     /// <summary>Tall enough for the whole Settings page in one image.</summary>
     private const double SettingsHeight = 4900;
@@ -121,6 +121,8 @@ internal static class UiSnapshot
                 "editorbeautify" => RenderWindow(SampleEditor(services, beautify: true)),
                 "editorsmartredact" => RenderWindow(SampleEditor(services, smartRedact: true)),
                 "pin" => RenderWindow(SamplePin()),
+                "recordingarea" => CheckRecordingArea(logger),
+                "editorplacement" => CheckEditorPlacement(services, logger),
                 "trim" => RenderWindow(SampleTrim(services, scratch, logger)),
                 _ => throw new ArgumentException($"Unknown window '{request.Window}'. Known: {Known}."),
             };
@@ -193,6 +195,92 @@ internal static class UiSnapshot
         bitmap.Render(visual);
         window.Close();
         return bitmap;
+    }
+
+    /// <summary>
+    /// The dashed outline of the area to record, shown for a moment over a 400x300 area in the middle of each real
+    /// monitor: its window must sit exactly 4 pixels outside the area on every one, whatever the monitor's scale.
+    /// Throws when it does not; the image is the outline as drawn on the last monitor.
+    /// </summary>
+    private static RenderTargetBitmap CheckRecordingArea(ILogger logger)
+    {
+        RenderTargetBitmap? bitmap = null;
+        var problems = new List<string>();
+        foreach (var monitor in Platform.Display.MonitorService.GetMonitors())
+        {
+            var area = new PixelRect(monitor.Bounds.Center.X - 200, monitor.Bounds.Center.Y - 150, 400, 300);
+            var frame = new Recording.RegionFrameWindow(area);
+            frame.Show();
+            frame.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            var handle = new System.Windows.Interop.WindowInteropHelper(frame).Handle;
+            var actual = Platform.Display.WindowActions.Bounds(handle);
+            var expected = new PixelRect(area.X - 4, area.Y - 4, area.Width + 8, area.Height + 8);
+            var root = (FrameworkElement)frame.Content;
+            var scale = VisualTreeHelper.GetDpi(frame).DpiScaleX;
+            var drawn = new PixelSize((int)Math.Round(root.ActualWidth * scale), (int)Math.Round(root.ActualHeight * scale));
+            logger.LogInformation("Recording area outline on monitor {Monitor} ({Dpi} dpi): expected {Expected}, window {Actual}, drawn {Drawn}",
+                monitor.Index, monitor.Dpi, expected, actual, drawn);
+            if (actual != expected || Math.Abs(drawn.Width - expected.Width) > 1 || Math.Abs(drawn.Height - expected.Height) > 1)
+            {
+                problems.Add($"monitor {monitor.Index} ({monitor.Dpi} dpi): expected {expected}, window {actual}, drawn {drawn}");
+            }
+
+            bitmap = new RenderTargetBitmap(
+                (int)Math.Ceiling(root.ActualWidth * scale), (int)Math.Ceiling(root.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            bitmap.Render(root);
+            frame.Close();
+        }
+
+        return problems.Count == 0 && bitmap is not null
+            ? bitmap
+            : throw new InvalidOperationException("The recording area outline is misplaced: " + string.Join("; ", problems));
+    }
+
+    /// <summary>
+    /// The editor opened on each real monitor with a picture as large as the biggest one, as after a full-screen
+    /// capture: it must open inside that monitor's work area, centred, title bar included. Throws when it does not;
+    /// the image is the editor as opened on the last monitor.
+    /// </summary>
+    private static RenderTargetBitmap CheckEditorPlacement(IServiceProvider services, ILogger logger)
+    {
+        RenderTargetBitmap? bitmap = null;
+        var problems = new List<string>();
+        var monitors = Platform.Display.MonitorService.GetMonitors();
+        var biggest = monitors.MaxBy(m => m.Bounds.Width * m.Bounds.Height)!.Bounds;
+        var image = SyntheticDesktop(new PixelRect(0, 0, biggest.Width, biggest.Height), new PixelRect(200, 150, 900, 600));
+        foreach (var monitor in monitors)
+        {
+            var source = new EditorDocumentSource
+            {
+                Original = image,
+                OriginalPng = [],
+                Document = AnnotationDocument.ForImage(image.Width, image.Height),
+                ProjectPath = Path.Combine(Path.GetTempPath(), "snapshot.grably"),
+            };
+            var window = ActivatorUtilities.CreateInstance<EditorWindow>(services, source);
+            var expected = Views.WindowPlacement.CenterOnMonitor(window, window.SizeForImage, monitor);
+            window.ShowActivated = false;
+            window.Show();
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            var actual = Platform.Display.WindowActions.Bounds(new System.Windows.Interop.WindowInteropHelper(window).Handle);
+            logger.LogInformation("Editor on monitor {Monitor} ({Dpi} dpi, work area {Work}): expected {Expected}, actual {Actual}",
+                monitor.Index, monitor.Dpi, monitor.WorkArea, expected, actual);
+            if (actual is not { } a || a != expected || !monitor.WorkArea.Contains(a))
+            {
+                problems.Add($"monitor {monitor.Index} ({monitor.Dpi} dpi, work area {monitor.WorkArea}): expected {expected}, got {actual}");
+            }
+
+            var root = (FrameworkElement)window.Content;
+            var scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
+            bitmap = new RenderTargetBitmap(
+                (int)Math.Ceiling(root.ActualWidth * scale), (int)Math.Ceiling(root.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            bitmap.Render(root);
+            window.Close();
+        }
+
+        return problems.Count == 0 && bitmap is not null
+            ? bitmap
+            : throw new InvalidOperationException("The editor opened outside its monitor: " + string.Join("; ", problems));
     }
 
     /// <summary>A pin of part of the synthetic desktop, placed off-screen (it places itself in physical pixels).</summary>

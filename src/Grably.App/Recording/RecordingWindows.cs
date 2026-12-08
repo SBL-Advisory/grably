@@ -113,12 +113,17 @@ internal sealed class RegionFrameWindow : Window
         };
         Content = outline;
         var outer = new PixelRect(area.X - Gap, area.Y - Gap, area.Width + (2 * Gap), area.Height + (2 * Gap));
+        void Place() => ScreenPointer.PlaceTopmost(new WindowInteropHelper(this).Handle, outer);
         SourceInitialized += (_, _) =>
         {
-            var handle = new WindowInteropHelper(this).Handle;
-            WindowActions.ExcludeFromCapture(handle);
-            ScreenPointer.PlaceTopmost(handle, outer);
+            WindowActions.ExcludeFromCapture(new WindowInteropHelper(this).Handle);
+            Place();
         };
+
+        // Moving onto a monitor with another scale than the one the window was made on makes Windows resize it by
+        // the ratio of the two scales (the outline came out smaller than the area): put it back around the area.
+        DpiChanged += (_, _) => Dispatcher.BeginInvoke(Place);
+        Loaded += (_, _) => Place();
     }
 }
 
