@@ -180,17 +180,17 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>The space each tile takes in the grid, padding and margin included.</summary>
     public Size TileItemSize => TileSize switch
     {
-        LibraryTileSize.Small => new Size(172, 160),
-        LibraryTileSize.Large => new Size(372, 306),
-        _ => new Size(252, 226),
+        LibraryTileSize.Small => new Size(188, 178),
+        LibraryTileSize.Large => new Size(388, 322),
+        _ => new Size(268, 244),
     };
 
     /// <summary>The height of a tile's picture. Thumbnails are 360x240, enough for the large tiles.</summary>
     public double ThumbnailHeight => TileSize switch
     {
-        LibraryTileSize.Small => 96,
-        LibraryTileSize.Large => 230,
-        _ => 150,
+        LibraryTileSize.Small => 100,
+        LibraryTileSize.Large => 232,
+        _ => 156,
     };
 
     public bool IsSmallTiles
@@ -241,6 +241,46 @@ public sealed partial class LibraryViewModel : ObservableObject
     public string MissingText => MissingCount == 1
         ? "1 item is no longer on disk. It was moved or deleted outside Grably."
         : $"{MissingCount} items are no longer on disk. They were moved or deleted outside Grably.";
+
+    /// <summary>The heading over the grid: what is shown, such as "Everything", "Screenshots" or "GIFs from Google Chrome".</summary>
+    [ObservableProperty]
+    public partial string Heading { get; private set; } = "Everything";
+
+    /// <summary>Under the heading: how many items, and in what order ("9 items · newest first").</summary>
+    [ObservableProperty]
+    public partial string HeadingDetails { get; private set; } = string.Empty;
+
+    public static string HeadingFor(LibraryFacet? type, LibraryFacet app)
+    {
+        var what = type?.Type is null or LibraryFilter.All ? "Everything" : type.Label;
+        return app.Key == LibraryFacet.AllAppsKey ? what
+            : app.IsNoApp ? $"{what} without an app"
+            : $"{what} from {app.Label}";
+    }
+
+    public static string DetailsFor(int count, bool truncated, LibrarySort sort, bool descending, string search)
+    {
+        var items = count == 1 ? "1 item" : $"{(truncated ? "First " : string.Empty)}{count:N0} items";
+        var order = (sort, descending) switch
+        {
+            (LibrarySort.Date, true) => "newest first",
+            (LibrarySort.Date, false) => "oldest first",
+            (LibrarySort.Name, false) => "by name, A to Z",
+            (LibrarySort.Name, true) => "by name, Z to A",
+            (LibrarySort.Size, true) => "largest first",
+            (LibrarySort.Size, false) => "smallest first",
+            (LibrarySort.Length, true) => "longest first",
+            (LibrarySort.Length, false) => "shortest first",
+            (LibrarySort.Type, _) => "by type",
+            _ => "by app",
+        };
+        var matching = string.IsNullOrWhiteSpace(search) ? string.Empty : $" matching \"{search.Trim()}\"";
+        return $"{items}{matching} · {order}";
+    }
+
+    /// <summary>The capture hotkey shown on the dock's Capture button, or nothing when it is off.</summary>
+    public string CaptureHotkey =>
+        _settings.Current.Hotkeys.TryGetValue(HotkeyAction.CaptureRegion, out var gesture) && !gesture.IsNone ? gesture.ToString() : string.Empty;
 
     /// <summary>True when the library has nothing at all (not just nothing matching the search).</summary>
     [ObservableProperty]
@@ -293,6 +333,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         CanGoLive = LiveIsSetUp;
         OnPropertyChanged(nameof(GoLiveTip));
+        OnPropertyChanged(nameof(CaptureHotkey));
         _ = RefreshAsync();
     }
 
@@ -373,6 +414,8 @@ public sealed partial class LibraryViewModel : ObservableObject
 
         IsTruncated = found.Count >= MaxShown;
         HasNoResults = !IsLibraryEmpty && tiles.Count == 0;
+        Heading = HeadingFor(SelectedType, SelectedApp ?? _allApps);
+        HeadingDetails = DetailsFor(tiles.Count, IsTruncated, Sort, SortDescending, SearchText);
 
         // Checking files can take seconds (an offline network folder), so it runs off the UI thread, stops when a
         // newer refresh starts, and looks at each folder once: a folder that is gone means all its files are.
@@ -650,6 +693,12 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     [RelayCommand]
     private void Record() => _commands.ToggleRecording();
+
+    [RelayCommand]
+    private Task ScrollingCapture() => _commands.ScrollingCaptureFromLibraryAsync();
+
+    [RelayCommand]
+    private Task CaptureText() => _commands.CaptureTextFromLibraryAsync();
 
     [RelayCommand]
     private void GoLive() => _commands.GoLive();

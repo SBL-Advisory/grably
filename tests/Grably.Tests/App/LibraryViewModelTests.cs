@@ -197,7 +197,7 @@ public sealed class LibraryViewModelTests : IDisposable
 
         Assert.Same(items, vm.Items); // only the look changed: no reload, selection and scrolling stay
         Assert.Equal(LibraryView.List, vm.View);
-        Assert.Equal(230, vm.ThumbnailHeight);
+        Assert.Equal(232, vm.ThumbnailHeight);
 
         vm.Sort = LibrarySort.App;
 
@@ -218,4 +218,24 @@ public sealed class LibraryViewModelTests : IDisposable
 
         Assert.False(File.Exists(_paths.SettingsFile));
     });
+
+    [Fact]
+    public void Heading_names_the_type_and_the_app()
+    {
+        var all = LibraryFacet.ForType(LibraryFilter.All, "All");
+        var gifs = LibraryFacet.ForType(LibraryFilter.Gifs, "GIFs");
+
+        Assert.Equal("Everything", LibraryViewModel.HeadingFor(all, LibraryFacet.AllApps()));
+        Assert.Equal("Everything", LibraryViewModel.HeadingFor(null, LibraryFacet.AllApps()));
+        Assert.Equal("GIFs from Google Chrome", LibraryViewModel.HeadingFor(gifs, LibraryFacet.ForApp("chrome", "Google Chrome")));
+        Assert.Equal("Everything without an app", LibraryViewModel.HeadingFor(all, LibraryFacet.NoApp()));
+    }
+
+    [Theory]
+    [InlineData(1, false, LibrarySort.Date, true, "", "1 item · newest first")]
+    [InlineData(9, false, LibrarySort.Name, false, "", "9 items · by name, A to Z")]
+    [InlineData(2000, true, LibrarySort.Date, true, "", "First 2,000 items · newest first")]
+    [InlineData(3, false, LibrarySort.Size, true, " invoice ", "3 items matching \"invoice\" · largest first")]
+    public void Heading_details_say_how_many_and_in_what_order(int count, bool truncated, LibrarySort sort, bool descending, string search, string expected) =>
+        Assert.Equal(expected, LibraryViewModel.DetailsFor(count, truncated, sort, descending, search));
 }

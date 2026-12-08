@@ -112,6 +112,46 @@ public sealed class ThemeController(SettingsStore settings)
         Application.Current.Resources[SblLogoKey] = darkBackground
             ? _sblLogoWhite ??= LoadSblLogo("sbl-logo-white.png")
             : _sblLogoColor ??= LoadSblLogo("sbl-logo-color.png");
+        ApplyDaylight(darkBackground);
+    }
+
+    private const string DaylightLight = "pack://application:,,,/Theme/DaylightLight.xaml";
+    private const string DaylightDark = "pack://application:,,,/Theme/DaylightDark.xaml";
+
+    /// <summary>
+    /// Swaps Daylight's colour set (see Theme/DaylightLight.xaml). The styles in Theme/Daylight.xaml read every colour
+    /// with DynamicResource, so open windows follow at once.
+    /// </summary>
+    private static void ApplyDaylight(bool dark)
+    {
+        var dictionaries = Application.Current.Resources.MergedDictionaries;
+        var wanted = new Uri(dark ? DaylightDark : DaylightLight);
+        var index = -1;
+        for (var i = 0; i < dictionaries.Count; i++)
+        {
+            if (dictionaries[i].Source?.OriginalString is { } source
+                && (source.EndsWith("/Theme/DaylightLight.xaml", StringComparison.OrdinalIgnoreCase)
+                    || source.EndsWith("/Theme/DaylightDark.xaml", StringComparison.OrdinalIgnoreCase)))
+            {
+                index = i;
+                break;
+            }
+        }
+
+        if (index >= 0 && dictionaries[index].Source.OriginalString.EndsWith(wanted.AbsolutePath, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var colours = new ResourceDictionary { Source = wanted };
+        if (index >= 0)
+        {
+            dictionaries[index] = colours;
+        }
+        else
+        {
+            dictionaries.Add(colours);
+        }
     }
 
     private static bool IsDark(Color c) => (0.2126 * c.R) + (0.7152 * c.G) + (0.0722 * c.B) < 128;

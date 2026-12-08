@@ -34,6 +34,33 @@ After v1 (stacked PRs, like the milestones):
 - [x] A dragged area records exactly that area, not the window under it - issue #53
 - [x] Release 1.0.11 (YouTube sign-in, Library layout, app names and icons, sound only, the dragged-area fix) - issue #56
 
+## Grably 1.1
+
+The 1.1 plan (the Daylight redesign and 14 features chosen on 2026-12-07) is in [PLAN-1.1.md](PLAN-1.1.md). Stacked PRs again, starting from `main` after 1.0.11.
+
+- [ ] D1 Daylight colours, shared styles and the Library - issue #58
+- [ ] D2 Daylight for every other window
+- [ ] F1 Delay countdown, repeat last area, fixed sizes
+- [ ] F2 Colour picker and ruler
+- [ ] F3 Pin to screen
+- [ ] F4 After-capture actions and file name patterns
+- [ ] F5 Upload and share link (custom uploader)
+- [ ] F6 QR code reader
+- [ ] F7 Editor canvas, Beautify and new tools
+- [ ] F8 Smart redact
+- [ ] F9 Combine images
+- [ ] F10 Step capture
+- [ ] F11 Draw while recording
+- [ ] F12 Captions and transcript
+- [ ] Release 1.1.0
+
+Decisions made while building 1.1:
+
+- **Daylight** (D1) is a colour set plus shared styles, on top of WPF-UI rather than replacing it. `Theme/DaylightLight.xaml` and `Theme/DaylightDark.xaml` hold the same keys (`Dl*Brush`, the card and dock shadows); `ThemeController.ApplyDaylight` swaps them whenever the WPF-UI theme changes, and `Theme/Daylight.xaml` styles (chips, round icon buttons, the orange action, the dock, the search pill) read every colour with `DynamicResource`. Daylight windows set `WindowBackdropType="None"` and the ground brush, so the look is the same on every PC instead of following the wallpaper through Mica.
+- **Shadows** are drawn by a shape of their own behind the card or pill, never by an effect on the element holding text: WPF renders text under an effect without ClearType.
+- **Font:** the mock used Inter; the app keeps WPF-UI's Segoe UI, which Windows 11 renders natively and which needs no licence notice or bundled files. The look comes from the colours, shapes and spacing.
+- **Library:** no day groups. Grouping would stop VirtualizingWrapPanel from virtualising the grid, so the heading names what is shown ("GIFs from Google Chrome") and how many in what order instead. Sort and tile size moved into a popup under one button; Ctrl+K or Ctrl+F goes to the search, Esc there clears it. The dock also offers scrolling capture and Copy text, which hide the Library first like Capture.
+
 ## Implementation notes
 
 Decisions made while building, which take precedence over the plan text below:
@@ -434,4 +461,4 @@ End-to-end before the first release tag: install from the generated Setup exe on
 
 ### Out of scope for v1
 
-Multi-track timeline, transitions, zoom-and-pan, video annotations, callout/speech-bubble shapes, cloud upload and share links, ARM64-native build, localisation (keep UI strings in resources so it can be added), HDR-correct capture, code signing.
+Multi-track timeline, transitions, zoom-and-pan, video annotations, callout/speech-bubble shapes, cloud upload and share links (a custom uploader came in 1.1), ARM64-native build, localisation (keep UI strings in resources so it can be added), HDR-correct capture, code signing.

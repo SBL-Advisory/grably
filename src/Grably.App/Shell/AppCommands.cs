@@ -58,12 +58,22 @@ public sealed class AppCommands(
     /// The Library's own Capture button: hide the Library first so it is not in the screenshot, and bring it back
     /// afterwards.
     /// </summary>
-    public async Task CaptureFromLibraryAsync(CaptureKind kind)
+    public Task CaptureFromLibraryAsync(CaptureKind kind) => WithLibraryHiddenAsync(() => screenshots.CaptureAsync(kind));
+
+    /// <summary>The Library dock's Scrolling capture: like <see cref="CaptureFromLibraryAsync"/>.</summary>
+    public Task ScrollingCaptureFromLibraryAsync() =>
+        WithLibraryHiddenAsync(() => services.GetRequiredService<ScrollingCaptureService>().CaptureAsync());
+
+    /// <summary>The Library dock's Copy text: like <see cref="CaptureFromLibraryAsync"/>.</summary>
+    public Task CaptureTextFromLibraryAsync() =>
+        WithLibraryHiddenAsync(() => services.GetRequiredService<Text.TextCaptureService>().CaptureAsync());
+
+    private async Task WithLibraryHiddenAsync(Func<Task> capture)
     {
         var library = _library;
         if (library is null || !library.IsVisible || screenshots.IsBusy)
         {
-            await screenshots.CaptureAsync(kind);
+            await capture();
             return;
         }
 
@@ -71,7 +81,7 @@ public sealed class AppCommands(
         try
         {
             await Task.Delay(WindowHideDelay); // let the desktop repaint without it
-            await screenshots.CaptureAsync(kind);
+            await capture();
         }
         finally
         {

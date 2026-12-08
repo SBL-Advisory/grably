@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using Grably.App.Shell;
@@ -24,6 +25,34 @@ public partial class LibraryWindow : FluentWindow
         Activated += (_, _) => _viewModel.Refresh(); // files may have changed outside Grably
         Closed += (_, _) => _viewModel.Detach();
         ItemsList.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(AlignListHeader));
+        PreviewKeyDown += FocusSearch;
+        SearchBox.Loaded += (_, _) =>
+        {
+            if (SearchBox.Template.FindName("PART_Clear", SearchBox) is ButtonBase clear)
+            {
+                clear.Click += (_, _) =>
+                {
+                    SearchBox.Clear();
+                    SearchBox.Focus();
+                };
+            }
+        };
+    }
+
+    /// <summary>Ctrl+K (shown on the search pill) and Ctrl+F go to the search; Esc there clears it.</summary>
+    private void FocusSearch(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.K or Key.F)
+        {
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && SearchBox.IsKeyboardFocused && SearchBox.Text.Length > 0)
+        {
+            SearchBox.Clear();
+            e.Handled = true;
+        }
     }
 
     /// <summary>

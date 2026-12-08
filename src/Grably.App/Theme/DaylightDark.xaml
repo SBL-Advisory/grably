@@ -1,0 +1,38 @@
+<!--
+    Daylight, dark: the same keys as DaylightLight.xaml, on a deep navy-grey ground. ThemeController swaps them.
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <SolidColorBrush x:Key="DlGroundBrush" Color="#10141F" />
+    <SolidColorBrush x:Key="DlCardBrush" Color="#1A2030" />
+    <SolidColorBrush x:Key="DlCardHoverBrush" Color="#212839" />
+    <SolidColorBrush x:Key="DlThumbBackBrush" Color="#141927" />
+    <SolidColorBrush x:Key="DlStrokeBrush" Color="#1FFFFFFF" />
+
+    <!-- Secondary text is 7.9:1 on the ground -->
+    <SolidColorBrush x:Key="DlTextBrush" Color="#EEF1F8" />
+    <SolidColorBrush x:Key="DlTextSecondaryBrush" Color="#A3ABBF" />
+
+    <SolidColorBrush x:Key="DlChipHoverBrush" Color="#232A3C" />
+    <SolidColorBrush x:Key="DlChipSelectedBrush" Color="#8FA6E8" />
+    <SolidColorBrush x:Key="DlOnChipSelectedBrush" Color="#0E1430" />
+    <SolidColorBrush x:Key="DlKeyHintBrush" Color="#262E42" />
+
+    <SolidColorBrush x:Key="DlActionBrush" Color="#F38120" />
+    <SolidColorBrush x:Key="DlActionHoverBrush" Color="#F59240" />
+    <SolidColorBrush x:Key="DlOnActionBrush" Color="#1A1206" />
+
+    <SolidColorBrush x:Key="DlDockBrush" Color="#243068" />
+    <SolidColorBrush x:Key="DlOnDockBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="DlDockButtonBrush" Color="#1AFFFFFF" />
+    <SolidColorBrush x:Key="DlDockButtonHoverBrush" Color="#33FFFFFF" />
+    <SolidColorBrush x:Key="DlRecordDotBrush" Color="#FF6B6F" />
+
+    <SolidColorBrush x:Key="DlPillBrush" Color="#E6141927" />
+    <SolidColorBrush x:Key="DlOnPillBrush" Color="#EEF1F8" />
+
+    <DropShadowEffect x:Key="DlCardShadow" Color="#000000" BlurRadius="24" ShadowDepth="6" Direction="270" Opacity="0.35" />
+    <DropShadowEffect x:Key="DlDockShadow" Color="#000000" BlurRadius="40" ShadowDepth="14" Direction="270" Opacity="0.5" />
+</ResourceDictionary>
