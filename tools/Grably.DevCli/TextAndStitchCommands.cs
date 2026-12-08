@@ -65,6 +65,7 @@ internal static class TextAndStitchCommands
             }
 
             Console.WriteLine(failures == 0 ? $"PASS ocr read every word in all {SelfTestStyles.Length} looks" : $"FAIL ocr: {failures} look(s) not fully read");
+            failures += SmartRedactSelfTest(ocr) ? 0 : 1;
             return failures == 0 ? 0 : 1;
         }
 
@@ -77,6 +78,47 @@ internal static class TextAndStitchCommands
         Console.WriteLine(result.Text);
         Console.WriteLine($"PASS ocr {result.Lines.Count} line(s), language {result.Language}");
         return 0;
+    }
+
+    /// <summary>
+    /// Smart redact on real OCR: renders made-up personal details among ordinary text, and checks the finder returns
+    /// each one's kind with a box that covers where it was drawn (and nothing for the ordinary line).
+    /// </summary>
+    private static bool SmartRedactSelfTest(OcrService ocr)
+    {
+        const double size = 13;
+        (string Before, string Secret, Core.Text.SensitiveKind Kind)[] cases =
+        [
+            ("Contact ", "jane.doe@example.com", Core.Text.SensitiveKind.Email),
+            ("Card ", "4539 1488 0343 6467", Core.Text.SensitiveKind.CardNumber), // not 4111 1111...: OCR drops a line of ones
+            ("Call ", "+44 20 7946 0958", Core.Text.SensitiveKind.Phone),
+            ("Server ", "192.168.10.24", Core.Text.SensitiveKind.IpAddress),
+        ];
+        string[] lines = [.. cases.Select(c => $"{c.Before}{c.Secret} today"), "Nothing to hide on this line"];
+        var image = RenderText(lines, size, Colors.Black, Colors.White);
+        var outcome = ocr.RecognizeAsync(image).GetAwaiter().GetResult();
+        var found = Core.Text.SensitiveTextFinder.Find(outcome.Lines);
+
+        var ok = found.Count == cases.Length;
+        var typeface = new Typeface("Segoe UI");
+        for (var i = 0; i < cases.Length; i++)
+        {
+            // Where RenderText drew the secret: the width of the text before it, on line i.
+            var before = new FormattedText(cases[i].Before, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, size, Brushes.Black, 1);
+            var secret = new FormattedText(cases[i].Secret, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, size, Brushes.Black, 1);
+            var x = 12 + before.WidthIncludingTrailingWhitespace;
+            var y = 12 + (i * size * 2);
+            var drawn = new Rect(x + 1, y + (size * 0.5), secret.Width - 2, size * 0.25); // a band through the middle of the ink
+            var match = found.FirstOrDefault(f => f.Kind == cases[i].Kind && f.Box.Y < y + size && f.Box.Bottom > y);
+            var covered = match is not null && new Rect(match.Box.X - 1, match.Box.Y - 1, match.Box.Width + 2, match.Box.Height + 2).Contains(drawn);
+            ok &= covered;
+            Console.WriteLine(covered
+                ? $"PASS smart redact found the {cases[i].Kind} and covers it"
+                : $"FAIL smart redact {cases[i].Kind}: {(match is null ? $"not found; OCR read {string.Join(" / ", outcome.Lines.Select(l => $"[{l.Top:0}-{l.Bottom:0}] " + string.Join("|", l.Words.Select(w => w.Text))))}" : $"box {match.Box} does not cover {drawn}")}");
+        }
+
+        Console.WriteLine(ok ? $"PASS smart redact found exactly the {cases.Length} details" : $"FAIL smart redact found {found.Count} item(s), expected {cases.Length}");
+        return ok;
     }
 
     /// <summary>

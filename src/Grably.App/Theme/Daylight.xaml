@@ -1,0 +1,253 @@
+<!--
+    Daylight's shared styles: rounded chips, round icon buttons, the orange action, the floating dock and the search
+    pill. Colours come from DaylightLight.xaml or DaylightDark.xaml (DynamicResource), so the styles follow the theme.
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <CornerRadius x:Key="DlCardRadius">18</CornerRadius>
+    <CornerRadius x:Key="DlChipRadius">12</CornerRadius>
+
+    <!-- A focus ring that follows the rounded shapes: a 2 px outline 2 px outside the control -->
+    <Style x:Key="DlFocusRing">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Border Margin="-3" BorderThickness="2" CornerRadius="24" BorderBrush="{DynamicResource DlTextBrush}" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A small grey label above a group, such as "Type" in the Library's sidebar -->
+    <Style x:Key="DlGroupLabel" TargetType="TextBlock">
+        <Setter Property="Margin" Value="12,0,0,6" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource DlTextSecondaryBrush}" />
+    </Style>
+
+    <!-- A list of chips: the chosen one is filled navy, the others light up on hover -->
+    <Style x:Key="DlChipItem" TargetType="ListBoxItem">
+        <Setter Property="Foreground" Value="{DynamicResource DlTextBrush}" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="Margin" Value="0,1" />
+        <Setter Property="MinHeight" Value="40" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Chip" Padding="{TemplateBinding Padding}" CornerRadius="{StaticResource DlChipRadius}" Background="Transparent"
+                            BorderThickness="2" BorderBrush="Transparent">
+                        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Chip" Property="Background" Value="{DynamicResource DlChipHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource DlTextBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Chip" Property="Background" Value="{DynamicResource DlChipSelectedBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource DlOnChipSelectedBrush}" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="DlChipList" TargetType="ListBox">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="ItemContainerStyle" Value="{StaticResource DlChipItem}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBox">
+                    <ItemsPresenter />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A round 44 px button with an icon, on a white card -->
+    <Style x:Key="DlIconButton" TargetType="ButtonBase">
+        <Setter Property="Width" Value="44" />
+        <Setter Property="Height" Value="44" />
+        <Setter Property="Foreground" Value="{DynamicResource DlTextBrush}" />
+        <Setter Property="Background" Value="{DynamicResource DlCardBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DlStrokeBrush}" />
+        <Setter Property="FontSize" Value="18" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource DlFocusRing}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ButtonBase">
+                    <Border x:Name="Shape" CornerRadius="22" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Shape" Property="Background" Value="{DynamicResource DlChipHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="ToggleButton.IsChecked" Value="True">
+                            <Setter TargetName="Shape" Property="Background" Value="{DynamicResource DlChipSelectedBrush}" />
+                            <Setter TargetName="Shape" Property="BorderBrush" Value="{DynamicResource DlChipSelectedBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource DlOnChipSelectedBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A small pill toggle with a letter (S, M, L), for menus and flyouts -->
+    <Style x:Key="DlPillToggle" TargetType="ButtonBase" BasedOn="{StaticResource DlIconButton}">
+        <Setter Property="Width" Value="40" />
+        <Setter Property="Height" Value="36" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- The orange action: the one thing the window is for (Capture) -->
+    <Style x:Key="DlActionButton" TargetType="Button">
+        <Setter Property="Height" Value="48" />
+        <Setter Property="Padding" Value="22,0" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{DynamicResource DlOnActionBrush}" />
+        <Setter Property="Background" Value="{DynamicResource DlActionBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource DlFocusRing}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Shape" CornerRadius="24" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}">
+                        <ContentPresenter VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Shape" Property="Background" Value="{DynamicResource DlActionHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The dock's other buttons: a soft pill on the navy dock -->
+    <Style x:Key="DlDockButton" TargetType="Button">
+        <Setter Property="Height" Value="48" />
+        <Setter Property="Padding" Value="18,0" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource DlOnDockBrush}" />
+        <Setter Property="Background" Value="{DynamicResource DlDockButtonBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource DlFocusRing}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Shape" CornerRadius="24" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}">
+                        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Shape" Property="Background" Value="{DynamicResource DlDockButtonHoverBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A round icon-only button on the dock -->
+    <Style x:Key="DlDockIconButton" TargetType="Button" BasedOn="{StaticResource DlDockButton}">
+        <Setter Property="Width" Value="48" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="FontSize" Value="18" />
+    </Style>
+
+    <!--
+        The search pill. Tag is the placeholder; the "Ctrl K" hint shows while the box is empty and not focused, and a
+        clear button (named PART_Clear, hooked up by the window) while it has text.
+    -->
+    <Style x:Key="DlSearchBox" TargetType="TextBox">
+        <Setter Property="Height" Value="44" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Foreground" Value="{DynamicResource DlTextBrush}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource DlTextBrush}" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource DlChipSelectedBrush}" />
+        <Setter Property="Background" Value="{DynamicResource DlCardBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DlStrokeBrush}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Grid>
+                    <!-- The shadow is drawn by a shape of its own: an effect on the text's parent would blur its edges -->
+                    <Border CornerRadius="22" Background="{TemplateBinding Background}" Effect="{DynamicResource DlCardShadow}" />
+                    <Border x:Name="Pill" CornerRadius="22" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+                        <Grid Margin="16,0,10,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Path Width="16" Height="16" Margin="0,0,10,0" Stretch="Uniform" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Stroke="{DynamicResource DlTextSecondaryBrush}" Data="M11,4 A7,7 0 1 1 10.99,4 Z M16.5,16.5 L21,21" />
+                            <TextBlock x:Name="Placeholder" Grid.Column="1" Margin="2,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                       Text="{TemplateBinding Tag}" Foreground="{DynamicResource DlTextSecondaryBrush}" Visibility="Collapsed" />
+                            <ScrollViewer x:Name="PART_ContentHost" Grid.Column="1" VerticalAlignment="Center" Focusable="False"
+                                          HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
+                            <Border x:Name="KeyHint" Grid.Column="2" Margin="8,0,0,0" Padding="7,2" CornerRadius="6" VerticalAlignment="Center"
+                                    Background="{DynamicResource DlKeyHintBrush}" Visibility="Collapsed">
+                                <TextBlock Text="Ctrl K" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource DlTextSecondaryBrush}" />
+                            </Border>
+                            <Button x:Name="PART_Clear" Grid.Column="2" Margin="8,0,0,0" Width="28" Height="28" ToolTip="Clear the search"
+                                    AutomationProperties.Name="Clear the search" Style="{StaticResource DlIconButton}" FontSize="12">
+                                <Path Width="10" Height="10" Stretch="Uniform" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Stroke="{DynamicResource DlTextBrush}" Data="M0,0 L10,10 M10,0 L0,10" />
+                            </Button>
+                        </Grid>
+                    </Border>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Text" Value="">
+                            <Setter TargetName="Placeholder" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="PART_Clear" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="KeyHint" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="Text" Value="" />
+                                <Condition Property="IsKeyboardFocused" Value="True" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="KeyHint" Property="Visibility" Value="Collapsed" />
+                        </MultiTrigger>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="Pill" Property="BorderBrush" Value="{DynamicResource DlChipSelectedBrush}" />
+                            <Setter TargetName="Pill" Property="BorderThickness" Value="2" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

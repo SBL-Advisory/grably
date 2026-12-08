@@ -127,3 +127,4 @@ GetKeyboardLayout
 GetKeyState
 TranslateMessage
 DispatchMessage
+SetWindowLong

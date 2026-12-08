@@ -32,11 +32,11 @@ namespace Grably.App.Diagnostics;
 internal static class UiSnapshot
 {
     private const string Known =
-        "Library, LibraryShowcase, LibraryList, LibrarySmall, LibraryLarge, LibraryFiltered, LibraryEmpty, Settings, SettingsConflict, SettingsYouTube, Editor, Trim, PreRecord, PreRecordUnavailable, "
-        + "PreLive, PreLiveYouTube, RecordingBar, LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust";
+        "Library, LibraryShowcase, LibraryList, LibrarySmall, LibraryLarge, LibraryFiltered, LibraryEmpty, Settings, SettingsConflict, SettingsYouTube, Editor, EditorBeautify, EditorSmartRedact, Trim, PreRecord, PreRecordUnavailable, "
+        + "PreLive, PreLiveYouTube, RecordingBar, LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust, OverlayFixedSize, OverlayPickColour, OverlayMeasure, OverlayMeasureArea, Pin";
 
     /// <summary>Tall enough for the whole Settings page in one image.</summary>
-    private const double SettingsHeight = 3450;
+    private const double SettingsHeight = 4900;
 
     /// <summary>Where recording windows are placed for snapshots: far off every screen.</summary>
     private static readonly PixelRect OffScreen = new(-30000, -30000, 1280, 720);
@@ -100,7 +100,14 @@ internal static class UiSnapshot
                 "overlayhover" => RenderOverlay(OverlayScenario.Hover),
                 "overlaydrag" => RenderOverlay(OverlayScenario.Drag),
                 "overlayadjust" => RenderOverlay(OverlayScenario.Adjust),
+                "overlayfixedsize" => RenderOverlay(OverlayScenario.FixedSize),
+                "overlaypickcolour" => RenderOverlay(OverlayScenario.PickColour),
+                "overlaymeasure" => RenderOverlay(OverlayScenario.Measure),
+                "overlaymeasurearea" => RenderOverlay(OverlayScenario.MeasureArea),
                 "editor" => RenderWindow(SampleEditor(services)),
+                "editorbeautify" => RenderWindow(SampleEditor(services, beautify: true)),
+                "editorsmartredact" => RenderWindow(SampleEditor(services, smartRedact: true)),
+                "pin" => RenderWindow(SamplePin()),
                 "trim" => RenderWindow(SampleTrim(services, scratch, logger)),
                 _ => throw new ArgumentException($"Unknown window '{request.Window}'. Known: {Known}."),
             };
@@ -175,11 +182,24 @@ internal static class UiSnapshot
         return bitmap;
     }
 
+    /// <summary>A pin of part of the synthetic desktop, placed off-screen (it places itself in physical pixels).</summary>
+    private static Window SamplePin()
+    {
+        var desktop = new PixelRect(0, 0, 1280, 800);
+        var image = SyntheticDesktop(desktop, new PixelRect(160, 120, 640, 420)).Crop(new PixelRect(120, 90, 520, 320));
+        var offscreen = new PixelPoint((int)SystemParameters.VirtualScreenLeft - 3000, (int)SystemParameters.VirtualScreenTop);
+        return new Capture.PinWindow(Imaging.BitmapConversion.ToBitmapSource(image), offscreen, image.Size);
+    }
+
     private enum OverlayScenario
     {
         Hover,
         Drag,
         Adjust,
+        FixedSize,
+        PickColour,
+        Measure,
+        MeasureArea,
     }
 
     /// <summary>The overlay over a synthetic 1280x800 desktop with one fake window, in a scripted state.</summary>
@@ -189,12 +209,43 @@ internal static class UiSnapshot
         var monitor = new MonitorInfo(0, "Synthetic", desktop, desktop with { Height = 752 }, 96, true);
         var window = new WindowInfo(1, "Sample window", 1, "sample", "SampleClass", new PixelRect(160, 120, 640, 420));
         var image = SyntheticDesktop(desktop, window.Bounds);
-        var selection = new RegionSelection(desktop, [monitor], [window], adjustBeforeCapture: scenario == OverlayScenario.Adjust);
+        var selection = new RegionSelection(desktop, [monitor], [window], adjustBeforeCapture: scenario == OverlayScenario.Adjust)
+        {
+            FixedSize = scenario == OverlayScenario.FixedSize ? new PixelSize(480, 270) : null,
+            Purpose = scenario switch
+            {
+                OverlayScenario.PickColour => SelectionPurpose.PickColour,
+                OverlayScenario.Measure or OverlayScenario.MeasureArea => SelectionPurpose.Measure,
+                _ => SelectionPurpose.Capture,
+            },
+            Hint = scenario switch
+            {
+                OverlayScenario.FixedSize => "Move the 480 × 270 area and click to capture. Esc cancels.",
+                OverlayScenario.PickColour => Capture.ScreenToolsService.PickHint,
+                OverlayScenario.Measure or OverlayScenario.MeasureArea => Capture.ScreenToolsService.MeasureHint,
+                _ => "Click a window or drag to select an area. Esc cancels.",
+            },
+        };
 
         switch (scenario)
         {
             case OverlayScenario.Hover:
                 selection.MovePointer(new PixelPoint(420, 300));
+                break;
+            case OverlayScenario.PickColour:
+                selection.MovePointer(new PixelPoint(300, 135)); // on the sample window's title bar edge
+                break;
+            case OverlayScenario.Measure:
+                selection.MovePointer(new PixelPoint(420, 300)); // inside the sample window: the guides reach its text lines
+                break;
+            case OverlayScenario.MeasureArea:
+                selection.Press(new PixelPoint(160, 120));
+                selection.MovePointer(new PixelPoint(799, 539));
+                selection.Release(new PixelPoint(799, 539));
+                selection.MovePointer(new PixelPoint(900, 650));
+                break;
+            case OverlayScenario.FixedSize:
+                selection.MovePointer(new PixelPoint(1150, 420)); // near the right edge: the area stays on screen
                 break;
             case OverlayScenario.Drag:
                 selection.MovePointer(new PixelPoint(520, 260));
@@ -259,7 +310,9 @@ internal static class UiSnapshot
         return task.Result;
     }
 
-    private static EditorWindow SampleEditor(IServiceProvider services)
+    /// <param name="beautify">With a frame and watermark, a spotlight, a lens and stamps, and the Beautify panel open.</param>
+    /// <param name="smartRedact">With the Smart redact bar open over three made-up finds (OCR is not run).</param>
+    private static EditorWindow SampleEditor(IServiceProvider services, bool beautify = false, bool smartRedact = false)
     {
         var area = new PixelRect(0, 0, 960, 600);
         var image = SyntheticDesktop(area, new PixelRect(80, 60, 640, 420));
@@ -278,6 +331,15 @@ internal static class UiSnapshot
         doc.Items.Add(new StepItem { Center = new PointD(100, 140), Number = 1 });
         doc.Items.Add(new StepItem { Center = new PointD(760, 400), Number = 2 });
         doc.Items.Add(new TextItem { Position = new PointD(740, 160), Text = "Click Save\nwhen done", Background = new Rgba(0xFF, 0xFF, 0xFF) });
+        var approved = new StampItem { Rect = new RectD(700, 480, 220, 78), Kind = StampKind.Approved, Style = new AnnotationStyle { Stroke = new Rgba(0x10, 0x89, 0x3E), Shadow = false } };
+        if (beautify)
+        {
+            doc.Frame = new FrameStyle { Watermark = "grably.example" };
+            doc.Items.Insert(0, new SpotlightItem { Rect = new RectD(90, 120, 320, 130) });
+            doc.Items.Add(new MagnifierItem { Rect = new RectD(250, 400, 150, 150), Zoom = 3, Style = new AnnotationStyle { Stroke = new Rgba(0xFF, 0xFF, 0xFF), Thickness = 4 } });
+            doc.Items.Add(new StampItem { Rect = new RectD(40, 500, 64, 64), Kind = StampKind.Tick, Style = new AnnotationStyle { Stroke = new Rgba(0x10, 0x89, 0x3E), Shadow = false } });
+            doc.Items.Add(approved);
+        }
 
         var source = new EditorDocumentSource
         {
@@ -291,7 +353,25 @@ internal static class UiSnapshot
         window.Width = 1100;
         window.Height = 820;
         window.Editor.Tool = EditorTool.Select;
-        window.Editor.Select(rect);
+        window.Editor.Select(beautify ? approved : rect);
+        if (beautify && window.DataContext is EditorViewModel model)
+        {
+            model.ShowBeautify = true;
+        }
+
+        if (smartRedact && window.DataContext is EditorViewModel redact)
+        {
+            redact.StartSmartRedact(
+            [
+                new(Core.Text.SensitiveKind.Email, new RectD(120, 372, 210, 14)),
+                new(Core.Text.SensitiveKind.Email, new RectD(120, 412, 180, 14)),
+                new(Core.Text.SensitiveKind.Phone, new RectD(430, 412, 150, 14)),
+                new(Core.Text.SensitiveKind.CardNumber, new RectD(120, 452, 260, 14)),
+            ]);
+            window.Editor.Select(null);
+            window.Editor.History.MarkSaved(); // so closing the snapshot does not ask to save
+        }
+
         return window;
     }
 

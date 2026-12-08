@@ -8,6 +8,9 @@
             <ResourceDictionary.MergedDictionaries>
                 <ui:ThemesDictionary Theme="Dark" />
                 <ui:ControlsDictionary />
+                <!-- Daylight: its colours (swapped by ThemeController when the theme changes), then its styles -->
+                <ResourceDictionary Source="pack://application:,,,/Theme/DaylightLight.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/Theme/Daylight.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

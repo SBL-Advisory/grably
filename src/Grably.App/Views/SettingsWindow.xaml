@@ -18,20 +18,26 @@
     MinHeight="480"
     WindowStartupLocation="CenterScreen"
     ExtendsContentIntoTitleBar="True"
-    WindowBackdropType="Mica"
+    WindowBackdropType="None"
+    Background="{DynamicResource DlGroundBrush}"
     WindowCornerPreference="Round"
     Icon="pack://application:,,,/Assets/grably.ico">
 
     <ui:FluentWindow.Resources>
         <BooleanToVisibilityConverter x:Key="Visible" />
         <Style x:Key="Section" TargetType="TextBlock">
-            <Setter Property="Margin" Value="4,20,0,8" />
-            <Setter Property="FontSize" Value="15" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="4,28,0,10" />
+            <Setter Property="FontSize" Value="18" />
+            <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
         </Style>
         <Style TargetType="ui:CardControl" BasedOn="{StaticResource {x:Type ui:CardControl}}">
-            <Setter Property="Margin" Value="0,0,0,4" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <!-- Daylight's card: rounder and roomier, white on the ground -->
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="MinHeight" Value="64" />
+            <Setter Property="Background" Value="{DynamicResource DlCardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DlStrokeBrush}" />
         </Style>
         <Style x:Key="Choice" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
             <Setter Property="MinWidth" Value="220" />
@@ -101,6 +107,15 @@
                 <ui:CardControl Header="Copy every screenshot to the clipboard" Icon="{ui:SymbolIcon Copy24}">
                     <ui:ToggleSwitch IsChecked="{Binding Draft.Screenshot.CopyToClipboard}" />
                 </ui:CardControl>
+                <ui:CardControl Header="Also copy the file path" Icon="{ui:SymbolIcon DocumentCopy24}">
+                    <ui:ToggleSwitch IsChecked="{Binding Draft.Screenshot.CopyPath}" />
+                </ui:CardControl>
+                <ui:CardControl Header="Pin every screenshot where it was taken" Icon="{ui:SymbolIcon Pin24}">
+                    <ui:ToggleSwitch IsChecked="{Binding Draft.Screenshot.PinAfterCapture}" />
+                </ui:CardControl>
+                <ui:CardControl Header="Upload every screenshot and copy its link (Settings > Sharing)" Icon="{ui:SymbolIcon CloudArrowUp24}">
+                    <ui:ToggleSwitch IsChecked="{Binding Draft.Screenshot.UploadAfterCapture}" />
+                </ui:CardControl>
                 <ui:CardControl Icon="{ui:SymbolIcon SelectObject24}">
                     <ui:CardControl.Header>
                         <StackPanel>
@@ -116,9 +131,41 @@
                 <ui:CardControl Header="Wait before capturing" Icon="{ui:SymbolIcon Timer24}">
                     <ComboBox Style="{StaticResource Choice}" ItemsSource="{Binding Delays}" SelectedValue="{Binding Draft.Screenshot.DelaySeconds}" />
                 </ui:CardControl>
+                <ui:CardControl Icon="{ui:SymbolIcon ResizeLarge24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Your fixed capture size" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Width x height in pixels, such as 800x600. The tray menu and its own hotkey capture this size; 1280x720 and 1920x1080 are always offered." TextWrapping="Wrap" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:TextBox x:Name="FixedSizeBox" Width="140" AutomationProperties.Name="Fixed capture size"
+                                Text="{Binding Draft.Screenshot.FixedSize, UpdateSourceTrigger=PropertyChanged}" />
+                </ui:CardControl>
+                <ui:CardControl Header="Copy picked colours as" Icon="{ui:SymbolIcon Eyedropper24}">
+                    <ComboBox Style="{StaticResource Choice}" ItemsSource="{Binding ColourFormats}" SelectedValue="{Binding Draft.Screenshot.ColourFormat}" />
+                </ui:CardControl>
 
                 <!-- Files -->
                 <TextBlock Style="{StaticResource Section}" Text="Files" />
+                <ui:CardControl Icon="{ui:SymbolIcon Rename24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Screenshot file names" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding ScreenshotNameExample}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding PatternHelp, Mode=OneTime}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:TextBox Width="240" AutomationProperties.Name="Screenshot file names" Text="{Binding ScreenshotPattern, UpdateSourceTrigger=PropertyChanged}" />
+                </ui:CardControl>
+                <ui:CardControl Icon="{ui:SymbolIcon Rename24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Recording file names" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding RecordingNameExample}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:TextBox Width="240" AutomationProperties.Name="Recording file names" Text="{Binding RecordingPattern, UpdateSourceTrigger=PropertyChanged}" />
+                </ui:CardControl>
                 <ui:CardControl Icon="{ui:SymbolIcon Folder24}">
                     <ui:CardControl.Header>
                         <StackPanel>
@@ -331,6 +378,55 @@
                 </ui:CardControl>
 
                 <!-- Library -->
+                <TextBlock Style="{StaticResource Section}" Text="Sharing" />
+                <ui:CardControl Icon="{ui:SymbolIcon CloudArrowUp24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Your uploader" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                       Text="Share link sends a file to your own server or service and copies the link it answers with. Import a ShareX uploader file (.sxcu) or fill in the fields. Kept encrypted for your Windows account." />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:Button Margin="0,0,6,0" Content="Import .sxcu" Icon="{ui:SymbolIcon ArrowImport24}" Click="ImportUploader_Click" />
+                        <ui:Button Margin="0,0,6,0" Content="Test" Icon="{ui:SymbolIcon PlayCircle24}" Click="TestUploader_Click" IsEnabled="{Binding Uploader.IsTesting, Converter={x:Static vm:Converters.Not}}" />
+                        <ui:Button Content="Remove" Click="RemoveUploader_Click" />
+                    </StackPanel>
+                </ui:CardControl>
+                <Border Margin="0,0,0,6" Padding="16,14" CornerRadius="14" Background="{DynamicResource DlCardBrush}" BorderBrush="{DynamicResource DlStrokeBrush}" BorderThickness="1">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="170" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" VerticalAlignment="Center" Text="Upload address" />
+                        <ui:TextBox Grid.Row="0" Grid.Column="1" Margin="0,0,0,8" PlaceholderText="https://example.com/upload" AutomationProperties.Name="Upload address" Text="{Binding Uploader.RequestUrl, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Row="1" VerticalAlignment="Center" Text="Method" />
+                        <ComboBox Grid.Row="1" Grid.Column="1" Width="120" Margin="0,0,0,8" HorizontalAlignment="Left" ItemsSource="{Binding Uploader.Methods}" SelectedItem="{Binding Uploader.Method}" AutomationProperties.Name="Method" />
+                        <TextBlock Grid.Row="2" VerticalAlignment="Center" Text="Send the file as" />
+                        <ComboBox Grid.Row="2" Grid.Column="1" Margin="0,0,0,8" HorizontalAlignment="Left" ItemsSource="{Binding Uploader.Bodies}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Uploader.Body}" AutomationProperties.Name="Send the file as" />
+                        <TextBlock Grid.Row="3" VerticalAlignment="Center" Text="File field" Visibility="{Binding Uploader.IsForm, Converter={StaticResource Visible}}" />
+                        <ui:TextBox Grid.Row="3" Grid.Column="1" Width="200" Margin="0,0,0,8" HorizontalAlignment="Left" AutomationProperties.Name="File field" Text="{Binding Uploader.FileFormName, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding Uploader.IsForm, Converter={StaticResource Visible}}" />
+                        <TextBlock Grid.Row="4" Margin="0,8,0,0" VerticalAlignment="Top" Text="Headers" ToolTip="One per line, such as Authorization: Bearer abc. Saved values show as dots." />
+                        <ui:TextBox Grid.Row="4" Grid.Column="1" Margin="0,0,0,8" MinHeight="64" AcceptsReturn="True" TextWrapping="NoWrap" FontFamily="Consolas" PlaceholderText="Authorization: Bearer your-token" AutomationProperties.Name="Headers" Text="{Binding Uploader.HeadersText, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Row="5" Margin="0,8,0,0" VerticalAlignment="Top" Text="Other form fields" Visibility="{Binding Uploader.IsForm, Converter={StaticResource Visible}}" />
+                        <ui:TextBox Grid.Row="5" Grid.Column="1" Margin="0,0,0,8" MinHeight="48" AcceptsReturn="True" TextWrapping="NoWrap" FontFamily="Consolas" PlaceholderText="name=value" AutomationProperties.Name="Other form fields" Text="{Binding Uploader.ArgumentsText, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding Uploader.IsForm, Converter={StaticResource Visible}}" />
+                        <TextBlock Grid.Row="6" VerticalAlignment="Center" Text="The link in the reply" ToolTip="{}{json:data.link} for a value in a JSON reply, {regex:https://\S+} for a pattern, {response} for the whole reply." />
+                        <ui:TextBox Grid.Row="6" Grid.Column="1" Margin="0,0,0,8" FontFamily="Consolas" PlaceholderText="{}{json:data.link}" AutomationProperties.Name="The link in the reply" Text="{Binding Uploader.LinkRule, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Row="7" Grid.ColumnSpan="2" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Uploader.Status}" Visibility="{Binding Uploader.Status, Converter={x:Static vm:Converters.NotEmptyToVisible}}" />
+                    </Grid>
+                </Border>
+
                 <TextBlock Style="{StaticResource Section}" Text="Library" />
                 <ui:CardControl Icon="{ui:SymbolIcon ScanText24}">
                     <ui:CardControl.Header>
@@ -403,11 +499,13 @@
         </ScrollViewer>
 
         <!-- Save bar -->
-        <Border Grid.Row="2" Padding="24,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+        <Border Grid.Row="2" Padding="24,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DlStrokeBrush}" Background="{DynamicResource DlCardBrush}">
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <ui:Button Margin="0,0,8,0" MinWidth="96" Content="Cancel" IsCancel="True" Click="Cancel_Click" />
-                    <ui:Button MinWidth="96" Appearance="Primary" Content="Save" Click="Save_Click" />
+                    <Button MinWidth="110" Height="40" Style="{StaticResource DlActionButton}" Click="Save_Click">
+                        <TextBlock Text="Save" HorizontalAlignment="Center" />
+                    </Button>
                 </StackPanel>
                 <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding ErrorMessage}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
             </DockPanel>

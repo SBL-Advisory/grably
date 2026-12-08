@@ -30,6 +30,9 @@ public sealed class AppSettings
     /// <summary>How the Library window shows items; changed in the Library itself, not in the settings window.</summary>
     public LibrarySettings Library { get; set; } = new();
 
+    /// <summary>What captures remember between uses (the last area); kept by Grably, never by the settings window.</summary>
+    public CaptureStateSettings Capture { get; set; } = new();
+
     public static Dictionary<HotkeyAction, HotkeyGesture> DefaultHotkeys() => new()
     {
         [HotkeyAction.CaptureRegion] = HotkeyGesture.Parse("PrintScreen"),
@@ -40,6 +43,11 @@ public sealed class AppSettings
         [HotkeyAction.ToggleRecording] = HotkeyGesture.Parse("Shift+PrintScreen"),
         [HotkeyAction.PauseRecording] = HotkeyGesture.Parse("Ctrl+Alt+P"),
         [HotkeyAction.GoLive] = HotkeyGesture.None, // not set by default: going live by accident would be public
+        [HotkeyAction.RepeatLastArea] = HotkeyGesture.None,
+        [HotkeyAction.CaptureFixedSize] = HotkeyGesture.None,
+        [HotkeyAction.PickColour] = HotkeyGesture.None,
+        [HotkeyAction.Measure] = HotkeyGesture.None,
+        [HotkeyAction.CaptureAndPin] = HotkeyGesture.None,
     };
 
     /// <summary>
@@ -113,6 +121,8 @@ public sealed class AppSettings
         Editor ??= new EditorSettings();
         Editor.ToolStyles ??= [];
         Library ??= new LibrarySettings();
+        Capture ??= new CaptureStateSettings();
+        Capture.RecentColours = Imaging.ColourFormats.Clean(Capture.RecentColours);
         Hotkeys ??= [];
         foreach (var (action, gesture) in DefaultHotkeys())
         {
@@ -121,7 +131,22 @@ public sealed class AppSettings
 
         Screenshot.JpegQuality = Math.Clamp(Screenshot.JpegQuality, 10, 100);
         Screenshot.DelaySeconds = Math.Clamp(Screenshot.DelaySeconds, 0, 60);
+        if (!Grably.Core.Capture.CaptureAreas.TryParseSize(Screenshot.FixedSize, out _))
+        {
+            Screenshot.FixedSize = ScreenshotSettings.DefaultFixedSize;
+        }
         Recording.FrameRate = Recording.FrameRate is 15 or 30 or 60 ? Recording.FrameRate : 30;
+        if (string.IsNullOrWhiteSpace(Screenshot.FileNamePattern))
+        {
+            Screenshot.FileNamePattern = Grably.Core.Capture.CaptureNaming.DefaultPattern;
+        }
+
+        if (string.IsNullOrWhiteSpace(Recording.FileNamePattern))
+        {
+            Recording.FileNamePattern = Grably.Core.Capture.CaptureNaming.DefaultPattern;
+        }
+
+        Capture.NextNumber = Math.Max(1, Capture.NextNumber);
     }
 }
 
@@ -144,6 +169,24 @@ public sealed class EditorSettings
 {
     /// <summary>The last style used with each editor tool, so the next annotation looks like the previous one.</summary>
     public Dictionary<EditorTool, AnnotationStyle> ToolStyles { get; set; } = [];
+
+    /// <summary>The Beautify frame new captures get (`Use for new captures` in the editor), or null for none.</summary>
+    public FrameStyle? NewCaptureFrame { get; set; }
+}
+
+public sealed class CaptureStateSettings
+{
+    /// <summary>The last area picked for a screenshot, "x,y,w,h" in virtual-desktop pixels; null before the first.</summary>
+    public string? LastArea { get; set; }
+
+    /// <summary>The monitor layout <see cref="LastArea"/> was picked on (<see cref="Grably.Core.Capture.CaptureAreas.LayoutKey"/>).</summary>
+    public string? LastLayout { get; set; }
+
+    /// <summary>The last colours picked, newest first, as "#RRGGBB".</summary>
+    public List<string> RecentColours { get; set; } = [];
+
+    /// <summary>What `{n}` in a file name pattern gives next; goes up only when a pattern uses it.</summary>
+    public int NextNumber { get; set; } = 1;
 }
 
 public sealed class LibrarySettings
@@ -187,6 +230,18 @@ public sealed class ScreenshotSettings
 
     public bool CopyToClipboard { get; set; } = true;
 
+    /// <summary>Also put the saved file's path on the clipboard (as text, next to the image when that is copied too).</summary>
+    public bool CopyPath { get; set; }
+
+    /// <summary>Pin every screenshot on the screen where it was taken.</summary>
+    public bool PinAfterCapture { get; set; }
+
+    /// <summary>Upload every screenshot with the custom uploader and copy its link.</summary>
+    public bool UploadAfterCapture { get; set; }
+
+    /// <summary>How screenshot files are named (<see cref="Grably.Core.Capture.CaptureNaming.Format"/>).</summary>
+    public string FileNamePattern { get; set; } = Grably.Core.Capture.CaptureNaming.DefaultPattern;
+
     public ImageFormat Format { get; set; } = ImageFormat.Png;
 
     public int JpegQuality { get; set; } = 90;
@@ -194,6 +249,14 @@ public sealed class ScreenshotSettings
     public bool IncludeCursor { get; set; }
 
     public int DelaySeconds { get; set; }
+
+    public const string DefaultFixedSize = "800x600";
+
+    /// <summary>The user's own size for fixed-size captures ("800x600"), offered after the built-in sizes.</summary>
+    public string FixedSize { get; set; } = DefaultFixedSize;
+
+    /// <summary>How the colour picker writes a colour it copies.</summary>
+    public Imaging.ColourFormat ColourFormat { get; set; } = Imaging.ColourFormat.Hex;
 
     /// <summary>
     /// After dragging a region, keep it adjustable (handles, arrow keys) until Enter or a double-click,
@@ -227,6 +290,9 @@ public sealed class RecordingSettings
 {
     /// <summary>15, 30 or 60.</summary>
     public int FrameRate { get; set; } = 30;
+
+    /// <summary>How recording files are named (<see cref="Grably.Core.Capture.CaptureNaming.Format"/>).</summary>
+    public string FileNamePattern { get; set; } = Grably.Core.Capture.CaptureNaming.DefaultPattern;
 
     /// <summary>Downscale taller captures to this height; null keeps the source resolution.</summary>
     public int? MaxHeight { get; set; }

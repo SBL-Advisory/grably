@@ -320,11 +320,29 @@ public sealed class LibraryRepositoryTests : IDisposable
         var item = Assert.Single(repository.Query(new LibraryQuery("quarterly")));
         Assert.Equal(("Old shot", "chrome", 800, 1234L), (item.Title, item.SourceApp, item.Width, item.Bytes));
         Assert.Null(item.SourceAppName);
+        Assert.Null(item.ShareUrl);
         Assert.Equal(new LibraryAppCount("chrome", 1), Assert.Single(repository.AppCounts()));
         repository.Add(Shot("new", DateTime.UtcNow) with { SourceAppName = "Visual Studio Code" });
         Assert.Equal(["new", "Old shot"], repository.Query(new LibraryQuery()).Select(i => i.Title));
         Assert.Equal("new", Assert.Single(repository.Query(new LibraryQuery("visual studio"))).Title); // the rebuilt index has the name
         Assert.Equal("Old shot", Assert.Single(repository.Query(new LibraryQuery("chrome"))).Title); // and still the old items
+    }
+
+    [Fact]
+    public void A_share_link_is_kept_and_survives_an_update()
+    {
+        var repository = new LibraryRepository(DbPath);
+        var id = repository.Add(Shot("shared", DateTime.UtcNow));
+
+        repository.SetShareUrl(id, "https://i.example.com/a.png");
+        var stored = repository.FindByFile(Path.Combine(_folder, "Pictures", "shared.png"))!;
+        Assert.Equal("https://i.example.com/a.png", stored.ShareUrl);
+
+        repository.Update(stored with { Title = "renamed" });
+        Assert.Equal("https://i.example.com/a.png", repository.FindByFile(stored.FilePath!)!.ShareUrl);
+
+        repository.SetShareUrl(id, null);
+        Assert.Null(repository.FindByFile(stored.FilePath!)!.ShareUrl);
     }
 
     [Fact]

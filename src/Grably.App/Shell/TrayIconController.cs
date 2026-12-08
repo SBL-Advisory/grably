@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using Grably.Core.Capture;
 using Grably.Core.Hotkeys;
 using Grably.Core.Settings;
 using Grably.Platform.Shell;
@@ -18,7 +19,8 @@ namespace Grably.App.Shell;
 /// recording state, at the exact pixel size Windows uses for the current display scaling.
 /// </summary>
 public sealed class TrayIconController(
-    AppCommands commands, SettingsStore settings, UserNotifications notifications, UpdateService updates, ILogger<TrayIconController> logger)
+    AppCommands commands, SettingsStore settings, UserNotifications notifications, UpdateService updates, Capture.PinService pins,
+    Sharing.ShareService sharing, ILogger<TrayIconController> logger)
     : IDisposable
 {
     private static readonly TimeSpan FastRetry = TimeSpan.FromSeconds(2);
@@ -44,6 +46,9 @@ public sealed class TrayIconController(
         UpdateImage();
         notifications.Requested += (_, message) => Notify(message);
         updates.Changed += OnUpdateReady;
+        settings.Saved += OnSettingsSaved;
+        pins.Changed += OnMenuStateChanged;
+        sharing.Changed += OnMenuStateChanged;
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
 
         if (!TryCreate())
@@ -100,7 +105,8 @@ public sealed class TrayIconController(
     {
         if (_icon is null || !_created)
         {
-            logger.LogInformation("Notification not shown (no tray icon yet): {Message}", message);
+            // Not the text: it can carry a server's reply or other things the user captured.
+            logger.LogInformation("Notification not shown (no tray icon yet), {Length} characters", message.Length);
             return;
         }
 
@@ -119,6 +125,9 @@ public sealed class TrayIconController(
         _retry?.Stop();
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         updates.Changed -= OnUpdateReady;
+        settings.Saved -= OnSettingsSaved;
+        pins.Changed -= OnMenuStateChanged;
+        sharing.Changed -= OnMenuStateChanged;
         _icon?.Dispose();
         _icon = null;
         _currentImage?.Dispose();
@@ -132,6 +141,18 @@ public sealed class TrayIconController(
             _icon.ContextMenu = BuildMenu();
         }
     }
+
+    /// <summary>Pins and a batch of uploads add items to the menu (close or unlock pins, stop uploading).</summary>
+    private void OnMenuStateChanged(object? sender, EventArgs e) => OnSettingsSaved(sender, settings.Current);
+
+    /// <summary>Hotkeys, the fixed size and the recent colours shown in the menu can change with any save.</summary>
+    private void OnSettingsSaved(object? sender, AppSettings saved) => Application.Current?.Dispatcher.BeginInvoke(() =>
+    {
+        if (_icon is not null)
+        {
+            _icon.ContextMenu = BuildMenu();
+        }
+    });
 
     private void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
     {
@@ -170,6 +191,33 @@ public sealed class TrayIconController(
         menu.Items.Add(Item("Capture full screen", SymbolRegular.Desktop24, commands.CaptureFullScreen, hotkeys, HotkeyAction.CaptureFullScreen));
         menu.Items.Add(Item("Scrolling capture", SymbolRegular.ArrowAutofitHeight24, commands.ScrollingCapture, hotkeys, HotkeyAction.ScrollingCapture));
         menu.Items.Add(Item("Capture text", SymbolRegular.ScanText24, commands.CaptureText, hotkeys, HotkeyAction.CaptureText));
+        menu.Items.Add(Item("Repeat last area", SymbolRegular.ArrowRepeatAll24, commands.RepeatLastArea, hotkeys, HotkeyAction.RepeatLastArea));
+        menu.Items.Add(FixedSizeMenu(hotkeys));
+        menu.Items.Add(DelayMenu());
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("Pick a colour", SymbolRegular.Eyedropper24, commands.PickColour, hotkeys, HotkeyAction.PickColour));
+        menu.Items.Add(Item("Measure", SymbolRegular.Ruler24, commands.Measure, hotkeys, HotkeyAction.Measure));
+        menu.Items.Add(Item("Capture and pin", SymbolRegular.Pin24, commands.CaptureAndPin, hotkeys, HotkeyAction.CaptureAndPin));
+        if (pins.AnyLocked)
+        {
+            menu.Items.Add(Item("Unlock pins", SymbolRegular.LockOpen24, commands.UnlockPins));
+        }
+
+        if (pins.Count > 0)
+        {
+            menu.Items.Add(Item("Close all pins", SymbolRegular.DismissCircle24, commands.CloseAllPins));
+        }
+
+        if (sharing.IsUploadingBatch)
+        {
+            menu.Items.Add(Item("Stop uploading", SymbolRegular.CloudDismiss24, sharing.StopBatch));
+        }
+
+        if (RecentColoursMenu() is { } recent)
+        {
+            menu.Items.Add(recent);
+        }
+
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Record screen", SymbolRegular.Record24, commands.ToggleRecording, hotkeys, HotkeyAction.ToggleRecording));
         menu.Items.Add(Item("Go live on YouTube", SymbolRegular.Live24, commands.GoLive, hotkeys, HotkeyAction.GoLive));
@@ -181,6 +229,68 @@ public sealed class TrayIconController(
             : Item("Check for updates", SymbolRegular.ArrowSync24, commands.CheckForUpdates));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Exit", SymbolRegular.Dismiss24, commands.Exit));
+        return menu;
+    }
+
+    /// <summary>The built-in fixed sizes, then the user's own size from Settings (the one its hotkey takes).</summary>
+    private MenuItem FixedSizeMenu(IReadOnlyDictionary<HotkeyAction, HotkeyGesture> hotkeys)
+    {
+        var menu = new MenuItem { Header = "Capture a fixed size", Icon = new SymbolIcon { Symbol = SymbolRegular.ResizeLarge24 } };
+        var own = commands.UserFixedSize();
+        foreach (var size in CaptureAreas.Presets.Where(p => p != own))
+        {
+            menu.Items.Add(Item(CaptureAreas.Describe(size), SymbolRegular.ResizeLarge24, () => commands.CaptureFixedSize(size)));
+        }
+
+        menu.Items.Add(Item(CaptureAreas.Describe(own), SymbolRegular.ResizeLarge24, () => commands.CaptureFixedSize(own), hotkeys, HotkeyAction.CaptureFixedSize));
+        return menu;
+    }
+
+    /// <summary>The colours picked lately, each with a swatch; a click copies it again. Null before the first pick.</summary>
+    private MenuItem? RecentColoursMenu()
+    {
+        var recent = settings.Current.Capture.RecentColours;
+        if (recent.Count == 0)
+        {
+            return null;
+        }
+
+        var menu = new MenuItem { Header = "Recent colours", Icon = new SymbolIcon { Symbol = SymbolRegular.Color24 } };
+        foreach (var hex in recent)
+        {
+            if (!Core.Imaging.ColourFormats.TryParseHex(hex, out var rgb))
+            {
+                continue;
+            }
+
+            var item = new MenuItem
+            {
+                Header = Core.Imaging.ColourFormats.Format(rgb, settings.Current.Screenshot.ColourFormat),
+                Icon = new System.Windows.Shapes.Rectangle
+                {
+                    Width = 14,
+                    Height = 14,
+                    RadiusX = 3,
+                    RadiusY = 3,
+                    Stroke = System.Windows.Media.Brushes.Gray,
+                    Fill = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb)),
+                },
+            };
+            item.Click += (_, _) => commands.CopyRecentColour(rgb);
+            menu.Items.Add(item);
+        }
+
+        return menu;
+    }
+
+    private MenuItem DelayMenu()
+    {
+        var menu = new MenuItem { Header = "Capture after a delay", Icon = new SymbolIcon { Symbol = SymbolRegular.Timer24 } };
+        foreach (var seconds in new[] { 3, 5, 10 })
+        {
+            menu.Items.Add(Item($"In {seconds} seconds", SymbolRegular.Timer24, () => commands.CaptureRegionAfter(seconds)));
+        }
+
         return menu;
     }
 

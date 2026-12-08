@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -34,6 +35,9 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
         (EditorTool.Step, SymbolRegular.NumberCircle124, "Step number", Key.N),
         (EditorTool.Blur, SymbolRegular.Blur24, "Blur", Key.B),
         (EditorTool.Pixelate, SymbolRegular.Grid24, "Pixelate", Key.X),
+        (EditorTool.Spotlight, SymbolRegular.Flashlight24, "Spotlight", Key.S),
+        (EditorTool.Magnifier, SymbolRegular.ZoomIn24, "Magnifier", Key.M),
+        (EditorTool.Stamp, SymbolRegular.CheckmarkStarburst24, "Stamp", Key.K),
         (EditorTool.Crop, SymbolRegular.Crop24, "Crop", Key.C),
     ];
 
@@ -59,6 +63,7 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
         _settings = settings;
         _editor = new AnnotationEditor(source.Document, settings.Current.Editor.ToolStyles);
         _viewModel = new EditorViewModel(_editor);
+        _viewModel.UseFrameDefaults(settings.Current.Editor.NewCaptureFrame);
         DataContext = _viewModel;
 
         InitializeComponent();
@@ -85,12 +90,19 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
             _canvas.Focus();
         };
         Closing += OnClosing;
-        Closed += (_, _) => RememberToolStyles();
+        Closed += (_, _) =>
+        {
+            _closing.Cancel();
+            RememberToolStyles();
+        };
 
-        SizeText.Text = $"{source.Original.Width} × {source.Original.Height} px";
+        UpdateNewCaptureFrameButton();
         OnEditorChanged();
         UpdateTitle();
     }
+
+    /// <summary>Cancelled when the window closes, so work it started (Smart redact's OCR) stops.</summary>
+    private readonly CancellationTokenSource _closing = new();
 
     public EditorDocumentSource Source => _source;
 
@@ -101,7 +113,8 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
     {
         var work = SystemParameters.WorkArea;
         var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        var wanted = new Size((_source.Original.Width / dpi) + 120, (_source.Original.Height / dpi) + 230);
+        var output = _editor.Document.OutputArea; // with a frame, the picture and its background
+        var wanted = new Size((output.Width / dpi) + 120, (output.Height / dpi) + 230);
         Width = Math.Clamp(wanted.Width, MinWidth, work.Width * 0.9);
         Height = Math.Clamp(wanted.Height, MinHeight, work.Height * 0.9);
     }
@@ -116,10 +129,15 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
             {
                 Content = new SymbolIcon { Symbol = icon, FontSize = 18 },
                 ToolTip = $"{name} ({key})",
-                Margin = new Thickness(0, 0, 2, 0),
-                Padding = new Thickness(8, 6, 8, 6),
+                Margin = new Thickness(0, 0, 4, 4),
+                Width = 40,
+                Height = 40,
                 Focusable = false,
+                Style = (Style)FindResource("DlIconButton"),
+                BorderBrush = Brushes.Transparent,
+                Background = Brushes.Transparent,
             };
+            AutomationProperties.SetName(button, name);
             button.Click += (_, _) => _editor.Tool = tool;
             _toolButtons[tool] = button;
             ToolButtons.Children.Add(button);
@@ -137,6 +155,24 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
             ? Visibility.Visible
             : Visibility.Collapsed;
         UpdateZoomText();
+        UpdateSizeText();
+        if (IsInitialized && NewCaptureFrameButton is not null)
+        {
+            UpdateNewCaptureFrameButton();
+        }
+    }
+
+    /// <summary>The size of what Save writes (the crop plus any frame), and a note when annotations were skipped.</summary>
+    private void UpdateSizeText()
+    {
+        var output = _editor.Document.OutputArea;
+        var text = $"{output.Width} × {output.Height} px";
+        if (_source.Document.SkippedItems > 0)
+        {
+            text += $" · {_source.Document.SkippedItems} annotation(s) made by a newer Grably are not shown, and saving here drops them";
+        }
+
+        SizeText.Text = text;
     }
 
     private void UpdateTitle()
@@ -605,6 +641,35 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
 
     // ------------------------------------------------------------------------------------------------- toolbar events
 
+    private void FramePreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: FramePreset preset })
+        {
+            _viewModel.ApplyPreset(preset.Style);
+            UpdateNewCaptureFrameButton();
+        }
+    }
+
+    /// <summary>Makes this frame the one new captures get, or stops giving them one when it already is.</summary>
+    private void NewCaptureFrame_Click(object sender, RoutedEventArgs e)
+    {
+        var settings = _settings.Current;
+        var frame = _viewModel.FrameOn ? _viewModel.CurrentFrame().Normalized() : null;
+        settings.Editor.NewCaptureFrame = settings.Editor.NewCaptureFrame is { } current && current == frame ? null : frame;
+        _settings.Save(settings);
+        UpdateNewCaptureFrameButton();
+    }
+
+    private void UpdateNewCaptureFrameButton()
+    {
+        var current = _settings.Current.Editor.NewCaptureFrame;
+        var frame = _viewModel.FrameOn ? _viewModel.CurrentFrame().Normalized() : null;
+        NewCaptureFrameButton.Content = current is not null && current == frame ? "Stop using for new captures"
+            : current is not null && frame is null ? "New captures: no background"
+            : "Use for new captures";
+        NewCaptureFrameButton.IsEnabled = current is not null || frame is not null; // otherwise it would change nothing
+    }
+
     private void Undo_Click(object sender, RoutedEventArgs e) => _editor.Undo();
 
     private void Redo_Click(object sender, RoutedEventArgs e) => _editor.Redo();
@@ -612,6 +677,51 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
     private void Copy_Click(object sender, RoutedEventArgs e) => _service.CopyImage(_source, _editor.Document);
 
     private void CopyText_Click(object sender, RoutedEventArgs e) => CopyText();
+
+    /// <summary>Reads the text in the picture and hides the personal details it finds (see <see cref="EditorViewModel.StartSmartRedact"/>).</summary>
+    private async void SmartRedact_Click(object sender, RoutedEventArgs e)
+    {
+        SmartRedactButton.IsEnabled = false;
+        var oldCursor = Cursor;
+        Cursor = Cursors.Wait;
+        try
+        {
+            var found = await _service.FindSensitiveAsync(_source, _editor.Document, _closing.Token);
+            if (_closing.IsCancellationRequested)
+            {
+                return; // the window closed while the text was read
+            }
+
+            if (found is not { } result)
+            {
+                _viewModel.EndSmartRedact();
+                System.Windows.MessageBox.Show(
+                    this, new Platform.Text.OcrUnavailableException().Message, "Smart redact", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            _viewModel.StartSmartRedact(result.Found, result.Incomplete);
+        }
+        catch (OperationCanceledException) when (_closing.IsCancellationRequested)
+        {
+            // closed while reading: nothing to show
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _service.ReportSmartRedactFailure(ex);
+        }
+        finally
+        {
+            Cursor = oldCursor;
+            SmartRedactButton.IsEnabled = true;
+        }
+    }
+
+    private void CloseSmartRedact_Click(object sender, RoutedEventArgs e) => _viewModel.EndSmartRedact();
+
+    private void Pin_Click(object sender, RoutedEventArgs e) => _service.PinImage(_source, _editor.Document);
+
+    private void Share_Click(object sender, RoutedEventArgs e) => _ = _service.ShareImageAsync(_source, _editor.Document, Title);
 
     /// <summary>The text of the screenshot itself (inside the crop), not of the annotations drawn over it.</summary>
     private void CopyText() => _ = _service.CopyTextAsync(_source, _editor.Document);

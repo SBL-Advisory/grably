@@ -108,6 +108,37 @@ These scripts click and type, so nobody may use the PC while they run. See [test
   - close the browser tab instead of signing in, then Go live again: a new sign-in opens and works
   - Settings > Live streaming: "Signed in as <channel>"; Sign out, then the account's [third-party access](https://myaccount.google.com/connections) no longer lists Grably; switch "How to go live" to the stream key: the key and server cards show and the stream key path works as before
   - a build without the client (no `build/youtube-oauth.props`): Settings shows only the stream key, as in 1.0.5
+- [ ] **Daylight look** (#59, #61):
+  - the Library, Settings, the editor and the trim editor at 100 % and 150 % scaling, in light, dark and Windows' high contrast themes
+  - the Library's sort and tile size popup opens and closes cleanly, and Sort by works inside it; Ctrl+K and Ctrl+F go to the search, Esc clears it
+  - the dock's scrolling capture and Copy text hide the Library before they start
+- [ ] **Capture quick wins** (#62):
+  - "Capture after a delay" from the tray and the dock: the countdown shows on the monitor under the pointer, Esc cancels it, an open menu is still open in the capture
+  - "Repeat last area" takes the same pixels again with no overlay; after unplugging a monitor it asks for a new area
+  - a fixed size near each screen edge stays whole; the saved PNG is exactly that size at 100 % and 150 % scaling
+- [ ] **Colour picker and ruler** (#64):
+  - picking a colour on a 150 % monitor copies the exact pixel (compare with a known colour in Paint), in hex, rgb and hsl
+  - Shift+click several colours, then Esc: all are copied, one per line; Recent colours in the tray copies them again
+  - the ruler's guides stop at the edges of a button and a text field; dragging shows the size and diagonal, Enter copies it
+- [ ] **Pins** (#66):
+  - Capture and pin at 100 % and 150 %: the pin sits exactly over the pixels it came from
+  - drag, wheel zoom, Ctrl+wheel opacity, double-click and Esc close; the menu's Copy, Edit, Actual size, Close all
+  - Lock: clicks reach the app underneath; the tray's Unlock pins makes it clickable again
+  - pins show in a screenshot and a recording; Exit closes them
+- [ ] **File names and after-capture actions** (#68):
+  - a pattern such as `{app} {date} {n}` names a screenshot and a recording as the Settings example says; the number goes up
+  - with "Also copy the file path" on: pasting into Notepad gives the path, into Paint the image
+  - "Pin every screenshot" pins each capture where it was taken
+  - the recording bars, the scrolling capture panel and the corner preview have rounded corners with no dark square behind them, and stay out of recordings (`grably-dev exclusion-test`)
+- [ ] **QR codes** (#72): Capture text over a QR code on a real web page (and a phone photo of one) copies what it holds; a link is shown in the notification and nothing opens; the editor's Copy text on a screenshot with a code includes it
+- [ ] **Beautify and new tools** (#74): turn on Background in the editor, try each preset, padding, corners, shadow and a watermark, and save: the file matches the screen at 100 % and 150 %; "Use for new captures" frames the next screenshot and its project reopens with the frame; spotlight, magnifier and each stamp look right on a real capture; a project with a stamp opened in Grably 1.0 shows the "newer Grably" message
+- [ ] **Smart redact** (#76): on a real screenshot of a mail client, a checkout page and a terminal with an API key, Smart redact hides the addresses, card number and key; switching a kind off and Blur work; one Undo removes them all; a screenshot with none says "Nothing found"; with no OCR language installed it explains how to add one
+- [ ] **Combine images** (#78): select three screenshots of different sizes in the Library, try each Combine layout: the editor opens one picture in the Library's order, nothing blurry at 100 % and 150 %; saving it adds it to the Library; with a recording or a sound in the selection they are left out
+- [ ] **Share link with a custom uploader** (#70):
+  - import a real service's .sxcu file (or fill in your own server), press Test: the link opens the test picture
+  - Share link from the capture preview, the editor and the Library menu copies a link that opens the image; the tile shows the link badge and Copy link copies it again
+  - select several items and Share link: Stop uploading in the tray stops the rest; the links of the finished ones are copied
+  - a wrong token shows the server's refusal; the log (`<data>/logs`) has the status codes but no token, address query or link
 - [ ] **Streaming real screen content** (#36): the bitrate stays near the quality's rate with a busy screen (a video playing). The test pattern is too simple to fill it: about 25 kb/s of the 3000 asked for.
 
 ## 3. Hardware this machine lacks

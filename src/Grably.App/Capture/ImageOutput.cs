@@ -13,10 +13,16 @@ public static class ImageOutput
     /// browsers and Office). WPF already retries for about a second when another app holds the clipboard open.
     /// </summary>
     /// <exception cref="System.Runtime.InteropServices.ExternalException">The clipboard stayed busy.</exception>
-    public static void CopyToClipboard(BitmapSource image)
+    /// <param name="path">Also put this path on the clipboard as text (pasting into a text field gives it).</param>
+    public static void CopyToClipboard(BitmapSource image, string? path = null)
     {
         var data = new DataObject();
         data.SetImage(image);
+        if (path is not null)
+        {
+            data.SetText(path);
+        }
+
         var png = new MemoryStream();
         Encode(image, ImageFormat.Png, 100, png);
         png.Position = 0;

@@ -44,6 +44,11 @@ internal static class ServiceRegistration
         services.AddSingleton<TextCaptureService>();
         services.AddSingleton<TextIndexer>();
         services.AddSingleton<ScrollingCaptureService>();
+        services.AddSingleton<ScreenToolsService>();
+        services.AddSingleton<PinService>();
+        services.AddSingleton<CaptureFileNames>();
+        services.AddSingleton<Sharing.UploaderStore>();
+        services.AddSingleton<Sharing.ShareService>();
         services.AddSingleton<Recording.RecordingController>();
         services.AddSingleton<Recording.StreamKeyStore>();
         services.AddSingleton<Recording.YouTubeTokenStore>();

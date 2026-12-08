@@ -2,6 +2,7 @@ using System.Windows;
 using Grably.App.Capture;
 using Grably.App.Views;
 using Grably.Core.Capture;
+using Grably.Core.Geometry;
 using Grably.Core.Hotkeys;
 using Grably.Platform.Capture;
 using Microsoft.Extensions.DependencyInjection;
@@ -46,6 +47,21 @@ public sealed class AppCommands(
             case HotkeyAction.GoLive:
                 GoLive();
                 break;
+            case HotkeyAction.RepeatLastArea:
+                RepeatLastArea();
+                break;
+            case HotkeyAction.CaptureFixedSize:
+                CaptureFixedSize();
+                break;
+            case HotkeyAction.PickColour:
+                PickColour();
+                break;
+            case HotkeyAction.Measure:
+                Measure();
+                break;
+            case HotkeyAction.CaptureAndPin:
+                CaptureAndPin();
+                break;
             default:
                 logger.LogWarning("No command for hotkey action {Action}", action);
                 break;
@@ -54,16 +70,45 @@ public sealed class AppCommands(
 
     public void CaptureRegion() => _ = screenshots.CaptureAsync(CaptureKind.Region);
 
+    /// <summary>Takes the area picked last time again (or asks for one when there is none).</summary>
+    public void RepeatLastArea() => _ = screenshots.CaptureAsync(CaptureKind.Region, repeatLastArea: true);
+
+    /// <summary>The pointer carries an area of <paramref name="size"/>, or of the user's own size from Settings.</summary>
+    public void CaptureFixedSize(PixelSize? size = null) => _ = screenshots.CaptureAsync(CaptureKind.Region, fixedSize: size ?? UserFixedSize());
+
+    /// <summary>"Capture in 3 s": counts down, then lets the user pick an area (menus opened meanwhile stay open).</summary>
+    public void CaptureRegionAfter(int seconds) => _ = screenshots.CaptureAsync(CaptureKind.Region, delaySeconds: seconds);
+
+    /// <summary>The fixed size chosen in Settings.</summary>
+    public PixelSize UserFixedSize() =>
+        CaptureAreas.TryParseSize(services.GetRequiredService<Core.Settings.SettingsStore>().Current.Screenshot.FixedSize, out var size)
+            ? size
+            : CaptureAreas.Presets[0];
+
+    /// <summary>The Library dock's other captures (delay, repeat, fixed size): like <see cref="CaptureFromLibraryAsync"/>.</summary>
+    public Task CaptureFromLibraryAsync(int? delaySeconds = null, PixelSize? fixedSize = null, bool repeatLastArea = false) =>
+        WithLibraryHiddenAsync(() => screenshots.CaptureAsync(CaptureKind.Region, delaySeconds: delaySeconds, fixedSize: fixedSize, repeatLastArea: repeatLastArea));
+
     /// <summary>
     /// The Library's own Capture button: hide the Library first so it is not in the screenshot, and bring it back
     /// afterwards.
     /// </summary>
-    public async Task CaptureFromLibraryAsync(CaptureKind kind)
+    public Task CaptureFromLibraryAsync(CaptureKind kind) => WithLibraryHiddenAsync(() => screenshots.CaptureAsync(kind));
+
+    /// <summary>The Library dock's Scrolling capture: like <see cref="CaptureFromLibraryAsync"/>.</summary>
+    public Task ScrollingCaptureFromLibraryAsync() =>
+        WithLibraryHiddenAsync(() => services.GetRequiredService<ScrollingCaptureService>().CaptureAsync());
+
+    /// <summary>The Library dock's Copy text: like <see cref="CaptureFromLibraryAsync"/>.</summary>
+    public Task CaptureTextFromLibraryAsync() =>
+        WithLibraryHiddenAsync(() => services.GetRequiredService<Text.TextCaptureService>().CaptureAsync());
+
+    private async Task WithLibraryHiddenAsync(Func<Task> capture)
     {
         var library = _library;
         if (library is null || !library.IsVisible || screenshots.IsBusy)
         {
-            await screenshots.CaptureAsync(kind);
+            await capture();
             return;
         }
 
@@ -71,7 +116,7 @@ public sealed class AppCommands(
         try
         {
             await Task.Delay(WindowHideDelay); // let the desktop repaint without it
-            await screenshots.CaptureAsync(kind);
+            await capture();
         }
         finally
         {
@@ -96,6 +141,36 @@ public sealed class AppCommands(
     public void ScrollingCapture() => _ = services.GetRequiredService<ScrollingCaptureService>().CaptureAsync();
 
     public void CaptureText() => _ = services.GetRequiredService<Text.TextCaptureService>().CaptureAsync();
+
+    public void PickColour() => _ = services.GetRequiredService<ScreenToolsService>().PickColourAsync();
+
+    public void Measure() => _ = services.GetRequiredService<ScreenToolsService>().MeasureAsync();
+
+    /// <summary>Picks an area and pins it where it is. Nothing is saved: a pin is for looking at.</summary>
+    public void CaptureAndPin() => _ = CaptureAndPinAsync();
+
+    public Task CaptureAndPinAsync() => screenshots.RunExclusiveAsync(async () =>
+    {
+        if (await screenshots.PickAreaAsync("Drag the area to pin, or click a window. Esc cancels.") is { } picked)
+        {
+            services.GetRequiredService<PinService>().Pin(picked.Image, picked.Area);
+        }
+    });
+
+    /// <summary>The Library dock's Capture and pin: like <see cref="CaptureFromLibraryAsync(CaptureKind)"/>.</summary>
+    public Task CaptureAndPinFromLibraryAsync() => WithLibraryHiddenAsync(CaptureAndPinAsync);
+
+    public void CloseAllPins() => services.GetRequiredService<PinService>().CloseAll();
+
+    public void UnlockPins() => services.GetRequiredService<PinService>().UnlockAll();
+
+    /// <summary>A colour from the tray's Recent colours, copied again in the chosen format.</summary>
+    public void CopyRecentColour(int rgb) => services.GetRequiredService<ScreenToolsService>().CopyRecent(rgb);
+
+    /// <summary>The Library dock's colour picker and ruler: like <see cref="CaptureFromLibraryAsync(CaptureKind)"/>.</summary>
+    public Task PickColourFromLibraryAsync() => WithLibraryHiddenAsync(() => services.GetRequiredService<ScreenToolsService>().PickColourAsync());
+
+    public Task MeasureFromLibraryAsync() => WithLibraryHiddenAsync(() => services.GetRequiredService<ScreenToolsService>().MeasureAsync());
 
     public void ToggleRecording() => _ = services.GetRequiredService<Recording.RecordingController>().ToggleAsync();
 

@@ -39,6 +39,9 @@ public sealed record AnnotationStyle
 [JsonDerivedType(typeof(TextItem), "text")]
 [JsonDerivedType(typeof(StepItem), "step")]
 [JsonDerivedType(typeof(RedactItem), "redact")]
+[JsonDerivedType(typeof(SpotlightItem), "spotlight")]
+[JsonDerivedType(typeof(MagnifierItem), "magnifier")]
+[JsonDerivedType(typeof(StampItem), "stamp")]
 public abstract class AnnotationItem
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -214,6 +217,77 @@ public sealed class RedactItem : AnnotationItem, IRectItem
 
     /// <summary>Blur radius or pixel block size, in image pixels.</summary>
     public int Strength { get; set; } = 10;
+
+    public override RectD Bounds => Rect;
+
+    public override void Move(double dx, double dy) => Rect = Rect.Offset(dx, dy);
+}
+
+/// <summary>
+/// Keeps an area bright and dims the rest of the picture. All spotlights of a document share one dimmed layer, so
+/// two spotlights show two bright areas.
+/// </summary>
+public sealed class SpotlightItem : AnnotationItem, IRectItem
+{
+    public const double DefaultDim = 0.55;
+
+    public RectD Rect { get; set; }
+
+    /// <summary>An ellipse instead of a rounded rectangle.</summary>
+    public bool Round { get; set; }
+
+    /// <summary>How dark the rest gets, 0..1.</summary>
+    public double Dim { get; set; } = DefaultDim;
+
+    public override RectD Bounds => Rect;
+
+    public override void Move(double dx, double dy) => Rect = Rect.Offset(dx, dy);
+}
+
+/// <summary>A round lens showing the original pixels under its centre, enlarged.</summary>
+public sealed class MagnifierItem : AnnotationItem, IRectItem
+{
+    public const double MinZoom = 1.5;
+
+    public const double MaxZoom = 4;
+
+    public RectD Rect { get; set; }
+
+    /// <summary>How much the lens enlarges, <see cref="MinZoom"/> to <see cref="MaxZoom"/>.</summary>
+    public double Zoom { get; set; } = 2;
+
+    public override RectD Bounds => Rect.Inflate(Style.Thickness / 2);
+
+    public override void Move(double dx, double dy) => Rect = Rect.Offset(dx, dy);
+}
+
+public enum StampKind
+{
+    Tick,
+    Cross,
+    Question,
+    Exclamation,
+    Star,
+    Heart,
+    Approved,
+    Rejected,
+    Draft,
+    Important,
+}
+
+/// <summary>A ready-made mark (a tick, a cross, a star) or a rubber-stamp word, drawn as vector shapes in its colour.</summary>
+public sealed class StampItem : AnnotationItem, IRectItem
+{
+    public RectD Rect { get; set; }
+
+    public StampKind Kind { get; set; }
+
+    /// <summary>The word stamps ("APPROVED") are wide; the others are square.</summary>
+    [JsonIgnore]
+    public bool IsLabel => Kind >= StampKind.Approved;
+
+    /// <summary>The size a click (instead of a drag) gives a stamp of <paramref name="kind"/>.</summary>
+    public static (double Width, double Height) DefaultSize(StampKind kind) => kind >= StampKind.Approved ? (240, 84) : (72, 72);
 
     public override RectD Bounds => Rect;
 

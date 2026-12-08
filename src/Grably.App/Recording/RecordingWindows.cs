@@ -60,6 +60,10 @@ internal static class RecordingChrome
         Topmost = true,
         SizeToContent = SizeToContent.WidthAndHeight,
 
+        // See-through, so the Daylight card's rounded corners show (layered windows stay out of captures too).
+        AllowsTransparency = true,
+        Background = Brushes.Transparent,
+
         // The theme's window style has a minimum size meant for app windows; these are slim bars.
         MinWidth = 0,
         MinHeight = 0,
@@ -67,9 +71,16 @@ internal static class RecordingChrome
 
     public static Border Card(UIElement content)
     {
-        var border = new Border { Padding = new Thickness(12, 8, 8, 8), BorderThickness = new Thickness(1), Child = content };
-        border.SetResourceReference(Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
-        border.SetResourceReference(Border.BackgroundProperty, "ApplicationBackgroundBrush");
+        // A Daylight card: white (or the dark card colour), rounded, with a hairline edge.
+        var border = new Border
+        {
+            Padding = new Thickness(14, 8, 8, 8),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(18),
+            Child = content,
+        };
+        border.SetResourceReference(Border.BorderBrushProperty, "DlStrokeBrush");
+        border.SetResourceReference(Border.BackgroundProperty, "DlCardBrush");
         return border;
     }
 

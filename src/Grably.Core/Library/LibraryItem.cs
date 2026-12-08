@@ -52,6 +52,9 @@ public sealed record LibraryItem
 
     /// <summary>Text recognised in the image (M5), for search.</summary>
     public string? OcrText { get; init; }
+
+    /// <summary>The link the last upload gave, shown as a badge and copied again from the menu.</summary>
+    public string? ShareUrl { get; init; }
 }
 
 /// <summary>What the library lists by.</summary>

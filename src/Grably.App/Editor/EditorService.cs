@@ -34,14 +34,46 @@ public sealed class EditorService(
         a is not null && b is not null && string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A fresh capture: its file is already saved; Save overwrites it with the annotated version.</summary>
-    public EditorWindow OpenCapture(CaptureResult capture, string imagePath) => Show(new EditorDocumentSource
+    /// <param name="document">Its annotations and project when it was saved with a frame (new captures' frame).</param>
+    public EditorWindow OpenCapture(CaptureResult capture, string imagePath, AnnotationDocument? document = null, string? projectPath = null) => Show(new EditorDocumentSource
     {
         Original = capture.Image,
         OriginalPng = EncodePng(capture.Image),
-        Document = AnnotationDocument.ForImage(capture.Image.Width, capture.Image.Height),
+        Document = document is null ? AnnotationDocument.ForImage(capture.Image.Width, capture.Image.Height) : AnnotationJson.Deserialize(AnnotationJson.Serialize(document)), // each window its own copy
         ImagePath = imagePath,
-        ProjectPath = NewProjectPath(),
+        ProjectPath = projectPath ?? NewProjectPath(),
     });
+
+    /// <summary>
+    /// A new capture with the frame chosen for new captures: the framed image is what gets saved, and a project keeps
+    /// it editable. Null when no frame is chosen.
+    /// </summary>
+    public (AnnotationDocument Document, BitmapSource Framed, string ProjectPath)? FrameNewCapture(PixelBuffer image)
+    {
+        if (settings.Current.Editor.NewCaptureFrame is not { } frame)
+        {
+            return null;
+        }
+
+        var document = AnnotationDocument.ForImage(image.Width, image.Height);
+        document.Frame = frame.Normalized();
+        return (document, AnnotationRenderer.Flatten(document, image), NewProjectPath());
+    }
+
+    /// <summary>Writes the project of a framed new capture (see <see cref="FrameNewCapture"/>) and links it to the library item.</summary>
+    public void KeepFramedCapture(PixelBuffer image, AnnotationDocument document, string imagePath, string projectPath, BitmapSource framed)
+    {
+        try
+        {
+            ProjectFile.Save(projectPath, EncodePng(image), document, new ProjectInfo(imagePath, DateTime.UtcNow));
+            library.RecordSave(imagePath, projectPath, framed);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The framed picture is saved; only re-editing the frame is lost.
+            logger.LogWarning(ex, "Could not keep the project of a framed capture");
+        }
+    }
 
     /// <summary>Opens a .grably project (editable annotations) or any image file.</summary>
     public EditorWindow? OpenFile(string path)
@@ -139,19 +171,24 @@ public sealed class EditorService(
 
     /// <summary>Any picture (a frame from the trim editor, the clipboard) as a new, unsaved document.</summary>
     /// <param name="capturedFrom">The app the picture shows (a frame of a recording of it), kept on its library item.</param>
-    public EditorWindow OpenImage(BitmapSource bitmap, CaptureSource? capturedFrom = null)
+    public EditorWindow OpenImage(BitmapSource bitmap, CaptureSource? capturedFrom = null) => Open(NewDocument(bitmap.ToPixelBuffer(), capturedFrom));
+
+    /// <summary>
+    /// A new, unsaved document for <paramref name="image"/>. Safe on any thread, so a large picture can be encoded off
+    /// the UI thread and then shown with <see cref="Open(EditorDocumentSource)"/>.
+    /// </summary>
+    public EditorDocumentSource NewDocument(PixelBuffer image, CaptureSource? capturedFrom = null) => new()
     {
-        var image = bitmap.ToPixelBuffer();
-        return Show(new EditorDocumentSource
-        {
-            Original = image,
-            OriginalPng = EncodePng(image),
-            Document = AnnotationDocument.ForImage(image.Width, image.Height),
-            ImagePath = null,
-            ProjectPath = NewProjectPath(),
-            CapturedFrom = capturedFrom,
-        });
-    }
+        Original = image,
+        OriginalPng = EncodePng(image),
+        Document = AnnotationDocument.ForImage(image.Width, image.Height),
+        ImagePath = null,
+        ProjectPath = NewProjectPath(),
+        CapturedFrom = capturedFrom,
+    };
+
+    /// <summary>Shows a document made by <see cref="NewDocument"/>. Call on the UI thread.</summary>
+    public EditorWindow Open(EditorDocumentSource source) => Show(source);
 
     /// <summary>Writes the flattened image over the document's file and keeps the project in sync.</summary>
     public bool Save(EditorDocumentSource source, AnnotationDocument document)
@@ -212,6 +249,43 @@ public sealed class EditorService(
         var area = document.ViewArea;
         return area == new PixelRect(0, 0, original.Width, original.Height) ? original : original.Crop(area);
     }
+
+    /// <summary>
+    /// Smart redact: reads the text of the original inside the crop and finds personal details, with boxes in image
+    /// pixels. Null when Windows has no OCR language. Only the number found is logged, never the text.
+    /// </summary>
+    /// <returns>The finds, and whether some text could not be checked in time; null without OCR.</returns>
+    public async Task<(IReadOnlyList<Core.Text.SensitiveMatch> Found, bool Incomplete)?> FindSensitiveAsync(
+        EditorDocumentSource source, AnnotationDocument document, CancellationToken cancellationToken)
+    {
+        var ocr = services.GetRequiredService<Platform.Text.OcrService>();
+        if (!ocr.IsAvailable)
+        {
+            return null;
+        }
+
+        var area = document.ViewArea;
+        var image = TextSource(source.Original, document);
+        var outcome = await Task.Run(() => ocr.RecognizeAsync(image, cancellationToken), cancellationToken);
+        var found = await Task.Run(() => (Core.Text.SensitiveTextFinder.Find(outcome.Lines, out var incomplete), incomplete), cancellationToken);
+        logger.LogInformation(
+            "Smart redact found {Count} item(s) in {Lines} line(s){Incomplete}", found.Item1.Count, outcome.Lines.Count, found.incomplete ? ", some not fully checked" : string.Empty);
+        return ([.. found.Item1.Select(m => m with { Box = m.Box.Offset(area.X, area.Y) })], found.incomplete);
+    }
+
+    public void ReportSmartRedactFailure(Exception ex)
+    {
+        logger.LogError(ex, "Smart redact failed");
+        notifications.Show($"Smart redact could not read the picture: {ex.Message}");
+    }
+
+    /// <summary>Uploads the edited image (as PNG, without saving it) and copies its link.</summary>
+    public Task ShareImageAsync(EditorDocumentSource source, AnnotationDocument document, string name) =>
+        services.GetRequiredService<Sharing.ShareService>().ShareImageAsync(AnnotationRenderer.Flatten(document, source.Original), name);
+
+    /// <summary>Pins the edited image on the screen, in the middle of the monitor under the pointer.</summary>
+    public void PinImage(EditorDocumentSource source, AnnotationDocument document) =>
+        services.GetRequiredService<Capture.PinService>().PinCentred(AnnotationRenderer.Flatten(document, source.Original));
 
     public void CopyImage(EditorDocumentSource source, AnnotationDocument document)
     {
@@ -296,6 +370,11 @@ public sealed class EditorService(
     private EditorWindow Show(EditorDocumentSource source)
     {
         var window = ActivatorUtilities.CreateInstance<EditorWindow>(services, source);
+        if (source.Document.SkippedItems > 0)
+        {
+            logger.LogWarning("{Count} annotation(s) of unknown kinds were left out of {Name}", source.Document.SkippedItems, source.DisplayName);
+        }
+
         window.SizeToImage();
         _open.Add(window);
         window.Closed += (_, _) => _open.Remove(window);

@@ -96,7 +96,7 @@ public sealed class CaptureOverlayWindow : Window
             return;
         }
 
-        _selection.Release(Physical(e));
+        _selection.Release(Physical(e), keepGoing: Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
     }
 
     /// <summary>Where the event happened, in physical pixels of the virtual desktop.</summary>

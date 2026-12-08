@@ -29,6 +29,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         (HotkeyAction.ToggleRecording, "Start or stop recording"),
         (HotkeyAction.PauseRecording, "Pause or resume recording"),
         (HotkeyAction.GoLive, "Go live on YouTube"),
+        (HotkeyAction.RepeatLastArea, "Capture the last area again"),
+        (HotkeyAction.CaptureFixedSize, "Capture your fixed size"),
+        (HotkeyAction.PickColour, "Pick a colour"),
+        (HotkeyAction.Measure, "Measure on the screen"),
+        (HotkeyAction.CaptureAndPin, "Capture and pin to the screen"),
     ];
 
     /// <summary>YouTube's help page on streaming with an encoder, which shows where the stream key is.</summary>
@@ -47,8 +52,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public SettingsViewModel(
         SettingsStore store, HotkeyController hotkeys, ThemeController theme, AppPaths paths, StartupRegistration startup,
-        Recording.StreamKeyStore streamKeys, Recording.YouTubeAccount youTube, ILogger<SettingsViewModel> logger)
+        Recording.StreamKeyStore streamKeys, Recording.YouTubeAccount youTube, Sharing.UploaderStore uploaders, ILogger<SettingsViewModel> logger)
     {
+        Uploader = new UploaderSettingsViewModel(uploaders, logger);
         _store = store;
         _streamKeys = streamKeys;
         _youTube = youTube;
@@ -81,6 +87,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public AppSettings Draft { get; }
 
+    /// <summary>Settings > Sharing (kept encrypted, apart from the other settings).</summary>
+    public UploaderSettingsViewModel Uploader { get; }
+
     public ObservableCollection<HotkeyRowViewModel> Hotkeys { get; } = [];
 
     public IReadOnlyList<Option<AppTheme>> Themes { get; } =
@@ -92,6 +101,43 @@ public sealed partial class SettingsViewModel : ObservableObject
         new(AfterCaptureAction.ShowPreview, "Show a preview in the corner"),
         new(AfterCaptureAction.CopyAndSave, "Only copy and save"),
     ];
+
+    public IReadOnlyList<Option<Core.Imaging.ColourFormat>> ColourFormats { get; } =
+    [
+        new(Core.Imaging.ColourFormat.Hex, "Hex (#1A2B3C)"),
+        new(Core.Imaging.ColourFormat.Rgb, "RGB (rgb(26, 43, 60))"),
+        new(Core.Imaging.ColourFormat.Hsl, "HSL (hsl(210, 40%, 17%))"),
+    ];
+
+    /// <summary>The screenshot file name pattern; the example under it follows as it is typed.</summary>
+    public string ScreenshotPattern
+    {
+        get => Draft.Screenshot.FileNamePattern;
+        set
+        {
+            Draft.Screenshot.FileNamePattern = value;
+            OnPropertyChanged(nameof(ScreenshotNameExample));
+        }
+    }
+
+    public string RecordingPattern
+    {
+        get => Draft.Recording.FileNamePattern;
+        set
+        {
+            Draft.Recording.FileNamePattern = value;
+            OnPropertyChanged(nameof(RecordingNameExample));
+        }
+    }
+
+    public string ScreenshotNameExample => NameExample(Draft.Screenshot.FileNamePattern, "region", "png");
+
+    public string RecordingNameExample => NameExample(Draft.Recording.FileNamePattern, "recording", "mp4");
+
+    public static string PatternHelp => $"Use {Core.Capture.CaptureNaming.Tokens}. {{n}} counts up with each file.";
+
+    private string NameExample(string pattern, string kind, string extension) =>
+        $"For example: {Core.Capture.CaptureNaming.Format(pattern, new Core.Capture.NameContext(DateTime.Now, "Google Chrome", kind, 1280, 720, Draft.Capture.NextNumber))}.{extension}";
 
     public IReadOnlyList<Option<ImageFormat>> Formats { get; } = [new(ImageFormat.Png, "PNG (sharp, larger)"), new(ImageFormat.Jpeg, "JPEG (smaller)")];
 
@@ -286,6 +332,20 @@ public sealed partial class SettingsViewModel : ObservableObject
             return false;
         }
 
+        if (!Core.Capture.CaptureAreas.TryParseSize(Draft.Screenshot.FixedSize, out var fixedSize))
+        {
+            ErrorMessage = $"Write the fixed capture size as width x height in pixels, such as 800x600 (at most {Core.Capture.CaptureAreas.MaxSide} each).";
+            return false;
+        }
+
+        Draft.Screenshot.FixedSize = fixedSize.ToString(); // "800 X 600" is kept as "800x600"
+
+        if (Uploader.Problem() is { } uploaderProblem)
+        {
+            ErrorMessage = uploaderProblem;
+            return false;
+        }
+
         Draft.Streaming.Server = Draft.Streaming.Server?.Trim() ?? string.Empty;
         var newKey = string.IsNullOrWhiteSpace(PendingStreamKey) ? null : PendingStreamKey.Trim();
         if (UsesStreamKey && Core.Recording.StreamTarget.Problem(Draft.Streaming.Server, newKey ?? "placeholder-key") is { } streamProblem)
@@ -321,6 +381,12 @@ public sealed partial class SettingsViewModel : ObservableObject
                 ErrorMessage = "Your settings were saved, but the stream key could not be. Paste it again and save.";
                 return false;
             }
+        }
+
+        if (Uploader.Apply() is { } uploaderError)
+        {
+            ErrorMessage = uploaderError;
+            return false;
         }
 
         _theme.ApplyPreference(Draft.General.Theme);

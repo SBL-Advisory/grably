@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using Grably.App.Shell;
@@ -24,6 +25,62 @@ public partial class LibraryWindow : FluentWindow
         Activated += (_, _) => _viewModel.Refresh(); // files may have changed outside Grably
         Closed += (_, _) => _viewModel.Detach();
         ItemsList.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(AlignListHeader));
+        PreviewKeyDown += FocusSearch;
+        SearchBox.Loaded += (_, _) =>
+        {
+            if (SearchBox.Template.FindName("PART_Clear", SearchBox) is ButtonBase clear)
+            {
+                clear.Click += (_, _) =>
+                {
+                    SearchBox.Clear();
+                    SearchBox.Focus();
+                };
+            }
+        };
+    }
+
+    /// <summary>Ctrl+K (shown on the search pill) and Ctrl+F go to the search; Esc there clears it.</summary>
+    private void FocusSearch(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.K or Key.F)
+        {
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && SearchBox.IsKeyboardFocused && SearchBox.Text.Length > 0)
+        {
+            SearchBox.Clear();
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>The dock's "More captures" menu, built when opened so it shows the current fixed size.</summary>
+    private void MoreCaptures_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = MoreCapturesButton, Placement = PlacementMode.Top };
+        foreach (var seconds in new[] { 3, 5, 10 })
+        {
+            menu.Items.Add(MenuEntry($"Capture in {seconds} seconds", SymbolRegular.Timer24, () => _viewModel.CaptureAfterAsync(seconds)));
+        }
+
+        menu.Items.Add(new Separator());
+        menu.Items.Add(MenuEntry("Capture the last area again", SymbolRegular.ArrowRepeatAll24, _viewModel.RepeatLastAreaAsync));
+        menu.Items.Add(MenuEntry("Capture and pin to the screen", SymbolRegular.Pin24, _viewModel.CaptureAndPinAsync));
+        menu.Items.Add(new Separator());
+        foreach (var size in _viewModel.FixedSizes())
+        {
+            menu.Items.Add(MenuEntry($"Capture {Core.Capture.CaptureAreas.Describe(size)}", SymbolRegular.ResizeLarge24, () => _viewModel.CaptureFixedSizeAsync(size)));
+        }
+
+        menu.IsOpen = true;
+    }
+
+    private static System.Windows.Controls.MenuItem MenuEntry(string header, SymbolRegular symbol, Func<Task> action)
+    {
+        var item = new System.Windows.Controls.MenuItem { Header = header, Icon = new SymbolIcon { Symbol = symbol } };
+        item.Click += async (_, _) => await action();
+        return item;
     }
 
     /// <summary>
@@ -84,12 +141,50 @@ public partial class LibraryWindow : FluentWindow
 
     private void CopyImage_Click(object sender, RoutedEventArgs e) => _viewModel.CopyImageCommand.Execute(Current);
 
+    private void Pin_Click(object sender, RoutedEventArgs e) => _viewModel.Pin(Current);
+
     /// <summary>The menu offers only what the selection can do: sound for recordings, an image for anything but sound.</summary>
     private void ItemMenu_Opened(object sender, RoutedEventArgs e)
     {
         SaveSoundItem.Visibility = Selected.Any(i => i.Item.Kind == LibraryItemKind.Recording) ? Visibility.Visible : Visibility.Collapsed;
         CopyImageItem.Visibility = Current?.IsSound == true ? Visibility.Collapsed : Visibility.Visible;
+        PinItem.Visibility = Current?.Item.Kind == LibraryItemKind.Screenshot ? Visibility.Visible : Visibility.Collapsed;
+        CopyLinkItem.Visibility = Current?.HasShareUrl == true ? Visibility.Visible : Visibility.Collapsed;
+        CombineItem.Visibility = LibraryViewModel.CanCombine(Selected) ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    private async void Combine_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string tag } || !Enum.TryParse<Core.Imaging.CombineLayout>(tag, out var layout))
+        {
+            return;
+        }
+
+        try
+        {
+            await _viewModel.CombineAsync(Selected, layout);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // An async void handler must never let an exception reach the dispatcher.
+            System.Windows.MessageBox.Show(this, $"The pictures could not be combined: {ex.Message}", "Grably", System.Windows.MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void Share_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await _viewModel.ShareAsync(Selected);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // An async void handler must never let an exception reach the dispatcher.
+            System.Windows.MessageBox.Show(this, $"The upload failed: {ex.Message}", "Grably", System.Windows.MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void CopyLink_Click(object sender, RoutedEventArgs e) => _viewModel.CopyLink(Current);
 
     private async void SaveSound_Click(object sender, RoutedEventArgs e)
     {

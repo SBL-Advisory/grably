@@ -30,7 +30,8 @@ internal sealed class ScrollingCaptureWindow : Window
         SizeToContent = SizeToContent.WidthAndHeight;
         MinWidth = 0; // the theme's window style has a minimum size meant for app windows
         MinHeight = 0;
-        SetResourceReference(BackgroundProperty, "ApplicationBackgroundBrush");
+        AllowsTransparency = true; // see-through, so the card's rounded corners show
+        Background = System.Windows.Media.Brushes.Transparent;
         _status.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
         Update(0);
 
@@ -40,8 +41,9 @@ internal sealed class ScrollingCaptureWindow : Window
         DockPanel.SetDock(stop, Dock.Right);
         panel.Children.Add(stop);
         panel.Children.Add(_status);
-        var border = new Border { Padding = new Thickness(14, 10, 10, 10), BorderThickness = new Thickness(1), Child = panel };
-        border.SetResourceReference(Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
+        var border = new Border { Padding = new Thickness(16, 10, 10, 10), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Child = panel };
+        border.SetResourceReference(Border.BorderBrushProperty, "DlStrokeBrush");
+        border.SetResourceReference(Border.BackgroundProperty, "DlCardBrush");
         Content = border;
 
         SourceInitialized += (_, _) => WindowActions.ExcludeFromCapture(new WindowInteropHelper(this).Handle);

@@ -139,6 +139,95 @@ public class AnnotationRendererTests
         Assert.InRange(c, 0x70, 0x90);
     });
 
+    [Fact]
+    public void A_frame_adds_its_padding_around_the_picture() => StaRunner.Run(() =>
+    {
+        var doc = AnnotationDocument.ForImage(100, 80);
+        doc.Frame = new FrameStyle { Padding = 20, Background = new Rgba(0, 0, 255), BackgroundEnd = null, CornerRadius = 0, Shadow = false };
+
+        var result = AnnotationRenderer.Flatten(doc, Solid(100, 80, White)).ToPixelBuffer();
+
+        Assert.Equal((140, 120), (result.Width, result.Height));
+        Assert.Equal(0x0000FF, result.GetRgb(5, 5));
+        Assert.Equal(White, result.GetRgb(70, 60));
+    });
+
+    [Fact]
+    public void A_spotlight_dims_only_what_is_outside_it() => StaRunner.Run(() =>
+    {
+        var result = Render(new SpotlightItem { Rect = new(50, 50, 100, 100), Dim = 0.5 });
+
+        Assert.Equal(White, result.GetRgb(100, 100));
+        var outside = result.GetRgb(10, 10) & 0xFF;
+        Assert.InRange(outside, 0x60, 0xA0);
+    });
+
+    [Fact]
+    public void A_magnifier_shows_the_pixels_under_it_enlarged() => StaRunner.Run(() =>
+    {
+        // A 4 px black square in the middle of white grows to 8 px at 2x.
+        var image = Solid(200, 200, White);
+        for (var y = 98; y < 102; y++)
+        {
+            for (var x = 98; x < 102; x++)
+            {
+                image.SetRgb(x, y, 0x000000);
+            }
+        }
+
+        var result = Flatten(image, new MagnifierItem { Rect = new(60, 60, 80, 80), Zoom = 2, Style = Plain with { Stroke = new Rgba(255, 255, 255) } });
+
+        Assert.Equal(0x000000, result.GetRgb(103, 100) & 0xFFFFFF);
+        Assert.Equal(0x000000, result.GetRgb(100, 96) & 0xFFFFFF);
+        Assert.Equal(White, result.GetRgb(106, 100));
+        Assert.Equal(White, image.GetRgb(103, 100)); // the source is untouched
+    });
+
+    [Fact]
+    public void A_magnifier_never_shows_what_a_redaction_hides() => StaRunner.Run(() =>
+    {
+        var image = Solid(200, 200, White);
+        for (var y = 90; y < 110; y++)
+        {
+            for (var x = 90; x < 110; x++)
+            {
+                image.SetRgb(x, y, 0x000000);
+            }
+        }
+
+        var doc = AnnotationDocument.ForImage(200, 200);
+        doc.Items.Add(new RedactItem { Rect = new(60, 60, 80, 80), Mode = RedactMode.Pixelate, Strength = 40 });
+        doc.Items.Add(new MagnifierItem { Rect = new(50, 50, 100, 100), Zoom = 2, Style = Plain });
+
+        var result = AnnotationRenderer.Flatten(doc, image).ToPixelBuffer();
+
+        // Unredacted, the lens centre would be the black square enlarged; the 40 px blocks average it to grey.
+        Assert.NotEqual(0x000000, result.GetRgb(100, 100) & 0xFFFFFF);
+    });
+
+    [Fact]
+    public void With_a_frame_a_redaction_stays_inside_the_cropped_picture() => StaRunner.Run(() =>
+    {
+        var doc = AnnotationDocument.ForImage(200, 200);
+        doc.Crop = new PixelRect(50, 50, 100, 100);
+        doc.Frame = new FrameStyle { Padding = 20, Background = new Rgba(0, 0, 255), BackgroundEnd = null, CornerRadius = 0, Shadow = false };
+        doc.Items.Add(new RedactItem { Rect = new(20, 20, 160, 160), Mode = RedactMode.Pixelate, Strength = 8 });
+
+        var result = AnnotationRenderer.Flatten(doc, Solid(200, 200, White)).ToPixelBuffer();
+
+        Assert.Equal(0x0000FF, result.GetRgb(10, 70)); // the padding keeps its background
+    });
+
+    [Fact]
+    public void A_stamp_draws_inside_its_box() => StaRunner.Run(() =>
+    {
+        var box = new RectD(40, 40, 72, 72);
+        var result = Render(new StampItem { Rect = box, Kind = StampKind.Tick, Style = Plain });
+
+        Assert.True(CountRed(result, box) > 1000, "expected a filled red disc");
+        Assert.Equal(White, result.GetRgb(150, 150));
+    });
+
     private static PixelBuffer Render(AnnotationItem item) => Flatten(Solid(200, 200, White), item);
 
     private static PixelBuffer Flatten(PixelBuffer image, AnnotationItem item)

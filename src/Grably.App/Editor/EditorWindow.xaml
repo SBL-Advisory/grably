@@ -15,7 +15,8 @@
     MinHeight="480"
     WindowStartupLocation="CenterScreen"
     ExtendsContentIntoTitleBar="True"
-    WindowBackdropType="Mica"
+    WindowBackdropType="None"
+    Background="{DynamicResource DlGroundBrush}"
     WindowCornerPreference="Round"
     Icon="pack://application:,,,/Assets/grably.ico">
 
@@ -38,6 +39,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -48,29 +50,51 @@
             </ui:TitleBar.Icon>
         </ui:TitleBar>
 
-        <!-- Tools on the left, document actions on the right -->
-        <DockPanel Grid.Row="1" Margin="12,0,12,6" LastChildFill="False">
-            <StackPanel x:Name="ToolButtons" DockPanel.Dock="Left" Orientation="Horizontal" />
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <ui:Button x:Name="UndoButton" Appearance="Transparent" Icon="{ui:SymbolIcon ArrowUndo24}" ToolTip="Undo (Ctrl+Z)" IsEnabled="{Binding CanUndo}" Click="Undo_Click" />
-                <ui:Button x:Name="RedoButton" Appearance="Transparent" Icon="{ui:SymbolIcon ArrowRedo24}" ToolTip="Redo (Ctrl+Y)" IsEnabled="{Binding CanRedo}" Click="Redo_Click" />
-                <Separator Margin="6,4" />
-                <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="Open an image or Grably project (Ctrl+O)" Click="Open_Click" />
-                <ui:Button x:Name="DragButton" Appearance="Transparent" Icon="{ui:SymbolIcon ArrowExportUp24}" ToolTip="Drag this onto another app to share the image" PreviewMouseMove="DragButton_PreviewMouseMove" />
-                <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon Copy24}" ToolTip="Copy the image (Ctrl+C)" Click="Copy_Click" />
-                <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon ScanText24}" ToolTip="Copy the text in the image (Ctrl+Shift+C)" Click="CopyText_Click" />
-                <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon SaveCopy24}" ToolTip="Save as (Ctrl+Shift+S)" Click="SaveAs_Click" />
-                <ui:Button Margin="4,0,0,0" Appearance="Primary" Icon="{ui:SymbolIcon Save24}" Content="Save" ToolTip="Save (Ctrl+S)" Click="Save_Click" />
-            </StackPanel>
+        <!-- Tools on the left, document actions on the right, each group on a floating card -->
+        <!-- In a narrow window the tools wrap onto a second row; the actions keep their place on the right -->
+        <DockPanel Grid.Row="1" Margin="16,0,16,10" LastChildFill="True">
+            <Grid DockPanel.Dock="Right" VerticalAlignment="Top">
+                <Border CornerRadius="16" Background="{DynamicResource DlCardBrush}" Effect="{DynamicResource DlCardShadow}" />
+                <StackPanel Margin="6" Orientation="Horizontal">
+                    <ui:Button x:Name="UndoButton" Appearance="Transparent" Icon="{ui:SymbolIcon ArrowUndo24}" ToolTip="Undo (Ctrl+Z)" IsEnabled="{Binding CanUndo}" Click="Undo_Click" />
+                    <ui:Button x:Name="RedoButton" Appearance="Transparent" Icon="{ui:SymbolIcon ArrowRedo24}" ToolTip="Redo (Ctrl+Y)" IsEnabled="{Binding CanRedo}" Click="Redo_Click" />
+                    <Rectangle Width="1" Height="22" Margin="6,0" Fill="{DynamicResource DlStrokeBrush}" />
+                    <ToggleButton Width="40" Height="40" Style="{StaticResource DlIconButton}" BorderBrush="Transparent" Background="Transparent" Focusable="False" IsChecked="{Binding ShowBeautify}" ToolTip="Beautify: a background around the picture" AutomationProperties.Name="Beautify">
+                        <ui:SymbolIcon Symbol="Sparkle24" FontSize="18" />
+                    </ToggleButton>
+                    <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="Open an image or Grably project (Ctrl+O)" Click="Open_Click" />
+                    <ui:Button x:Name="DragButton" Appearance="Transparent" Icon="{ui:SymbolIcon ArrowExportUp24}" ToolTip="Drag this onto another app to share the image" PreviewMouseMove="DragButton_PreviewMouseMove" />
+                    <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon Copy24}" ToolTip="Copy the image (Ctrl+C)" Click="Copy_Click" />
+                    <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon ScanText24}" ToolTip="Copy the text in the image (Ctrl+Shift+C)" Click="CopyText_Click" />
+                    <ui:Button x:Name="SmartRedactButton" Appearance="Transparent" Icon="{ui:SymbolIcon ShieldKeyhole24}" ToolTip="Smart redact: hide email addresses, phone and card numbers, IBANs, IP addresses and keys" AutomationProperties.Name="Smart redact" Click="SmartRedact_Click" />
+                    <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon Link24}" ToolTip="Upload the image and copy the link (Settings > Sharing)" AutomationProperties.Name="Share link" Click="Share_Click" />
+                    <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon Pin24}" ToolTip="Pin the image on the screen" AutomationProperties.Name="Pin to screen" Click="Pin_Click" />
+                    <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon SaveCopy24}" ToolTip="Save as (Ctrl+Shift+S)" Click="SaveAs_Click" />
+                    <Button Margin="6,0,0,0" Height="40" Padding="18,0" Style="{StaticResource DlActionButton}" ToolTip="Save (Ctrl+S)" Click="Save_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="Save24" FontSize="16" Margin="0,0,8,0" />
+                            <TextBlock Text="Save" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+            <Grid Margin="0,0,10,0" HorizontalAlignment="Left">
+                <Border CornerRadius="16" Background="{DynamicResource DlCardBrush}" Effect="{DynamicResource DlCardShadow}" />
+                <Border Padding="6,6,2,2" CornerRadius="16" Background="{DynamicResource DlCardBrush}">
+                    <WrapPanel x:Name="ToolButtons" Orientation="Horizontal" />
+                </Border>
+            </Grid>
         </DockPanel>
 
         <!-- Property bar: only the settings that apply to the selection or tool are shown -->
         <Border
             Grid.Row="2"
-            Padding="12,6"
-            BorderThickness="0,1,0,1"
-            Background="{DynamicResource LayerFillColorDefaultBrush}"
-            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+            Margin="16,0,16,10"
+            Padding="14,8"
+            CornerRadius="14"
+            BorderThickness="1"
+            Background="{DynamicResource DlCardBrush}"
+            BorderBrush="{DynamicResource DlStrokeBrush}">
             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Visibility="{Binding ShowColor, Converter={StaticResource Visible}}">
                     <ItemsControl ItemsSource="{Binding Palette}" VerticalAlignment="Center">
@@ -146,6 +170,29 @@
                     <CheckBox Margin="12,0,0,0" VerticalAlignment="Center" Content="Shadow" IsChecked="{Binding Shadow}" />
                 </StackPanel>
 
+                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowStamp, Converter={StaticResource Visible}}">
+                    <TextBlock Style="{StaticResource BarLabel}" Text="Stamp" />
+                    <ComboBox
+                        Width="170"
+                        VerticalAlignment="Center"
+                        ItemsSource="{Binding StampKinds}"
+                        DisplayMemberPath="Value"
+                        SelectedValuePath="Key"
+                        SelectedValue="{Binding StampKind}"
+                        AutomationProperties.Name="Stamp" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowZoom, Converter={StaticResource Visible}}">
+                    <TextBlock Style="{StaticResource BarLabel}" Text="Zoom" />
+                    <Slider Style="{StaticResource BarSlider}" Minimum="1.5" Maximum="4" Value="{Binding MagnifierZoom}" ToolTip="{Binding MagnifierZoom}" AutomationProperties.Name="Zoom" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowSpotlight, Converter={StaticResource Visible}}">
+                    <TextBlock Style="{StaticResource BarLabel}" Text="Dim the rest" />
+                    <Slider Style="{StaticResource BarSlider}" Minimum="0.1" Maximum="0.9" Value="{Binding SpotlightDim}" AutomationProperties.Name="Dim the rest" />
+                    <CheckBox Margin="12,0,0,0" VerticalAlignment="Center" Content="Round" IsChecked="{Binding SpotlightRound}" />
+                </StackPanel>
+
                 <StackPanel Orientation="Horizontal" Margin="12,0,0,0" Visibility="{Binding HasSelection, Converter={StaticResource Visible}}">
                     <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon ArrowUp24}" ToolTip="Bring forward (Ctrl+])" Click="BringForward_Click" />
                     <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon ArrowDown24}" ToolTip="Send backward (Ctrl+[)" Click="SendBackward_Click" />
@@ -157,13 +204,119 @@
             </WrapPanel>
         </Border>
 
+        <!-- Beautify: a background, corners, shadow and watermark around the picture -->
+        <StackPanel Grid.Row="3">
+            <Border
+                x:Name="BeautifyBar"
+                Margin="16,0,16,10"
+                Padding="14,8"
+                CornerRadius="14"
+                BorderThickness="1"
+                Background="{DynamicResource DlCardBrush}"
+                BorderBrush="{DynamicResource DlStrokeBrush}"
+                Visibility="{Binding ShowBeautify, Converter={StaticResource Visible}}">
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox VerticalAlignment="Center" Content="Background" IsChecked="{Binding FrameOn}" />
+                    <ItemsControl ItemsSource="{Binding FramePresets}" Margin="8,0,0,0" VerticalAlignment="Center">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <!-- A button, so a preset can be reached with Tab and chosen with Space or Enter. -->
+                                <Button
+                                    Width="26"
+                                    Height="26"
+                                    Margin="2,0"
+                                    Cursor="Hand"
+                                    ToolTip="{Binding Name}"
+                                    AutomationProperties.Name="{Binding Name}"
+                                    Click="FramePreset_Click">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border
+                                                CornerRadius="8"
+                                                BorderThickness="1"
+                                                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                                Background="{Binding Swatch}" />
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <StackPanel Orientation="Horizontal" IsEnabled="{Binding FrameOn}">
+                        <TextBlock Style="{StaticResource BarLabel}" Text="Padding" />
+                        <Slider Style="{StaticResource BarSlider}" Width="90" Minimum="0" Maximum="400" Value="{Binding FramePadding}" AutomationProperties.Name="Padding" />
+                        <TextBlock Style="{StaticResource BarLabel}" Text="Corners" />
+                        <Slider Style="{StaticResource BarSlider}" Width="70" Minimum="0" Maximum="64" Value="{Binding FrameCorner}" AutomationProperties.Name="Corners" />
+                        <CheckBox Margin="12,0,0,0" VerticalAlignment="Center" Content="Shadow" IsChecked="{Binding FrameShadow}" />
+                        <TextBlock Style="{StaticResource BarLabel}" Text="Watermark" />
+                        <ui:TextBox Width="140" VerticalAlignment="Center" PlaceholderText="Optional text" Text="{Binding FrameWatermark, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Watermark" />
+                        <ComboBox
+                            Width="130"
+                            Margin="6,0,0,0"
+                            VerticalAlignment="Center"
+                            ItemsSource="{Binding WatermarkCorners}"
+                            DisplayMemberPath="Value"
+                            SelectedValuePath="Key"
+                            SelectedValue="{Binding FrameWatermarkCorner}"
+                            AutomationProperties.Name="Watermark corner" />
+                    </StackPanel>
+                    <ui:Button x:Name="NewCaptureFrameButton" Margin="12,0,0,0" Content="Use for new captures" Icon="{ui:SymbolIcon Sparkle24}" Click="NewCaptureFrame_Click" />
+                </WrapPanel>
+            </Border>
+
+            <!-- Smart redact: what was found per kind, each kind on or off, and a plain warning to check the picture -->
+            <Border
+                x:Name="SmartRedactBar"
+                Margin="16,0,16,10"
+                Padding="14,8"
+                CornerRadius="14"
+                BorderThickness="1"
+                Background="{DynamicResource DlCardBrush}"
+                BorderBrush="{DynamicResource DlStrokeBrush}"
+                Visibility="{Binding ShowSmartRedact, Converter={StaticResource Visible}}">
+                <DockPanel LastChildFill="True">
+                    <ui:Button DockPanel.Dock="Right" Appearance="Transparent" Icon="{ui:SymbolIcon Dismiss24}" ToolTip="Close" AutomationProperties.Name="Close Smart redact" Click="CloseSmartRedact_Click" />
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <ui:SymbolIcon Symbol="ShieldKeyhole24" FontSize="18" Margin="0,0,8,0" VerticalAlignment="Center" />
+                        <ItemsControl ItemsSource="{Binding SmartRedactKinds}" VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <CheckBox Margin="0,0,12,0" VerticalAlignment="Center" Content="{Binding Label}" IsChecked="{Binding IsOn}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ComboBox
+                            Margin="0,0,12,0"
+                            MinWidth="110"
+                            VerticalAlignment="Center"
+                            SelectedIndex="{Binding SmartRedactModeIndex}"
+                            AutomationProperties.Name="How to hide">
+                            <ComboBoxItem Content="Pixelate" />
+                            <ComboBoxItem Content="Blur" />
+                        </ComboBox>
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding SmartRedactMessage}" />
+                    </WrapPanel>
+                </DockPanel>
+            </Border>
+        </StackPanel>
+
         <!-- The canvas: the image at the current zoom, with a layer for in-place text boxes on top -->
         <ScrollViewer
             x:Name="Scroller"
-            Grid.Row="3"
+            Grid.Row="4"
             HorizontalScrollBarVisibility="Auto"
             VerticalScrollBarVisibility="Auto"
-            Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+            Background="{DynamicResource DlGroundBrush}"
             Focusable="False">
             <Grid x:Name="CanvasHost" Margin="32" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <Canvas x:Name="TextLayer" />
@@ -171,7 +324,7 @@
         </ScrollViewer>
 
         <!-- Status bar -->
-        <DockPanel Grid.Row="4" Margin="12,4" LastChildFill="False">
+        <DockPanel Grid.Row="5" Margin="16,4,16,8" LastChildFill="False">
             <TextBlock x:Name="SizeText" DockPanel.Dock="Left" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon ZoomOut24}" ToolTip="Zoom out (Ctrl+-)" Click="ZoomOut_Click" />
