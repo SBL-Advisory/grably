@@ -148,6 +148,7 @@ public partial class LibraryWindow : FluentWindow
     private void ItemMenu_Opened(object sender, RoutedEventArgs e)
     {
         SaveSoundItem.Visibility = Selected.Any(i => i.Item.Kind == LibraryItemKind.Recording) ? Visibility.Visible : Visibility.Collapsed;
+        CaptionsItem.Visibility = SaveSoundItem.Visibility;
         CopyImageItem.Visibility = Current?.IsSound == true ? Visibility.Collapsed : Visibility.Visible;
         PinItem.Visibility = Current?.Item.Kind == LibraryItemKind.Screenshot ? Visibility.Visible : Visibility.Collapsed;
         CopyLinkItem.Visibility = Current?.HasShareUrl == true ? Visibility.Visible : Visibility.Collapsed;
@@ -186,6 +187,8 @@ public partial class LibraryWindow : FluentWindow
     }
 
     private void CopyLink_Click(object sender, RoutedEventArgs e) => _viewModel.CopyLink(Current);
+
+    private void Captions_Click(object sender, RoutedEventArgs e) => _viewModel.MakeCaptions(Selected);
 
     private async void SaveSound_Click(object sender, RoutedEventArgs e)
     {

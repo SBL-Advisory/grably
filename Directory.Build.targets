@@ -1,0 +1,14 @@
+<Project>
+
+  <!--
+    Whisper.net's runtime packages copy their native libraries for every platform they support (Linux, macOS,
+    Android, ...). Grably runs on 64-bit Windows only, so the rest is left out of the build and the installer.
+  -->
+  <Target Name="GrablyWindowsNativesOnly" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <None Remove="@(None)"
+            Condition="$([System.String]::Copy('%(None.TargetPath)').Replace('\','/').StartsWith('runtimes/')) and !$([System.String]::Copy('%(None.TargetPath)').Replace('\','/').StartsWith('runtimes/win-x64/')) and !$([System.String]::Copy('%(None.TargetPath)').Replace('\','/').StartsWith('runtimes/noavx/win-x64/'))" />
+    </ItemGroup>
+  </Target>
+
+</Project>

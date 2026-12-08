@@ -6,13 +6,13 @@ namespace Grably.Core.Library;
 
 /// <summary>
 /// The capture library in SQLite (%LocalAppData%\Grably\library.db). Full-text search over title, app, window
-/// title and recognised text uses FTS5, kept in sync with the items table by triggers. The schema version lives in
+/// title, recognised text and what was said in recordings uses FTS5, kept in sync with the items table by triggers. The schema version lives in
 /// PRAGMA user_version; <see cref="Migrations"/> upgrades older databases in place.
 /// </summary>
 public sealed class LibraryRepository
 {
     private const string Columns =
-        "id, kind, file_path, project_path, thumb_path, title, source_app, source_title, created_utc, width, height, duration_ms, bytes, ocr_text, source_app_name, share_url";
+        "id, kind, file_path, project_path, thumb_path, title, source_app, source_title, created_utc, width, height, duration_ms, bytes, ocr_text, source_app_name, share_url, transcript";
 
     /// <summary>Index = the version the step upgrades to (step 0 creates version 1).</summary>
     private static readonly string[] Migrations =
@@ -88,6 +88,33 @@ public sealed class LibraryRepository
         """,
         """
         ALTER TABLE items ADD COLUMN share_url TEXT;
+        """,
+
+        // What was said in a recording (its captions), searchable like recognised text.
+        """
+        ALTER TABLE items ADD COLUMN transcript TEXT;
+        DROP TRIGGER items_ai;
+        DROP TRIGGER items_ad;
+        DROP TRIGGER items_au;
+        DROP TABLE items_fts;
+        CREATE VIRTUAL TABLE items_fts USING fts5(
+            title, source_app, source_app_name, source_title, ocr_text, transcript,
+            content='items', content_rowid='id', tokenize='unicode61 remove_diacritics 2');
+        CREATE TRIGGER items_ai AFTER INSERT ON items BEGIN
+            INSERT INTO items_fts(rowid, title, source_app, source_app_name, source_title, ocr_text, transcript)
+            VALUES (new.id, new.title, new.source_app, new.source_app_name, new.source_title, new.ocr_text, new.transcript);
+        END;
+        CREATE TRIGGER items_ad AFTER DELETE ON items BEGIN
+            INSERT INTO items_fts(items_fts, rowid, title, source_app, source_app_name, source_title, ocr_text, transcript)
+            VALUES ('delete', old.id, old.title, old.source_app, old.source_app_name, old.source_title, old.ocr_text, old.transcript);
+        END;
+        CREATE TRIGGER items_au AFTER UPDATE ON items BEGIN
+            INSERT INTO items_fts(items_fts, rowid, title, source_app, source_app_name, source_title, ocr_text, transcript)
+            VALUES ('delete', old.id, old.title, old.source_app, old.source_app_name, old.source_title, old.ocr_text, old.transcript);
+            INSERT INTO items_fts(rowid, title, source_app, source_app_name, source_title, ocr_text, transcript)
+            VALUES (new.id, new.title, new.source_app, new.source_app_name, new.source_title, new.ocr_text, new.transcript);
+        END;
+        INSERT INTO items_fts(items_fts) VALUES ('rebuild');
         """,
     ];
 
@@ -232,7 +259,8 @@ public sealed class LibraryRepository
         command.CommandText = """
             UPDATE items SET kind = $kind, file_path = $file, project_path = $project, thumb_path = $thumb,
                 title = $title, source_app = $app, source_app_name = $appName, source_title = $window, created_utc = $created, width = $width,
-                height = $height, duration_ms = $duration, bytes = $bytes, ocr_text = $ocr, share_url = $share
+                height = $height, duration_ms = $duration, bytes = $bytes, ocr_text = $ocr, share_url = $share,
+                transcript = $transcript
             WHERE id = $id;
             """;
         Bind(command, item);
@@ -250,6 +278,17 @@ public sealed class LibraryRepository
         using var command = connection.CreateCommand();
         command.CommandText = "UPDATE items SET share_url = $url WHERE id = $id;";
         command.Parameters.AddWithValue("$url", (object?)url ?? DBNull.Value);
+        command.Parameters.AddWithValue("$id", id);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>Keeps what was said in a recording, for search (null forgets it). Never logged.</summary>
+    public void SetTranscript(long id, string? text)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE items SET transcript = $text WHERE id = $id;";
+        command.Parameters.AddWithValue("$text", (object?)text ?? DBNull.Value);
         command.Parameters.AddWithValue("$id", id);
         command.ExecuteNonQuery();
     }
@@ -516,6 +555,11 @@ public sealed class LibraryRepository
         {
             command.Parameters.AddWithValue("$share", Db(item.ShareUrl));
         }
+
+        if (command.CommandText.Contains("$transcript", StringComparison.Ordinal))
+        {
+            command.Parameters.AddWithValue("$transcript", Db(item.Transcript));
+        }
     }
 
     private static List<LibraryItem> Read(SqliteCommand command)
@@ -542,6 +586,7 @@ public sealed class LibraryRepository
                 OcrText = reader.IsDBNull(13) ? null : reader.GetString(13),
                 SourceAppName = reader.IsDBNull(14) ? null : reader.GetString(14),
                 ShareUrl = reader.IsDBNull(15) ? null : reader.GetString(15),
+                Transcript = reader.IsDBNull(16) ? null : reader.GetString(16),
             });
         }
 

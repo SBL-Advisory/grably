@@ -55,6 +55,7 @@
                 <ui:Button x:Name="KeepButton" Appearance="Transparent" Icon="{ui:SymbolIcon CropInterim24}" Content="Keep only selection" ToolTip="Trim both ends to the selection (K)" IsEnabled="False" Margin="4,0,0,0" Click="Keep_Click" />
             </StackPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <ui:Button x:Name="CaptionsButton" Appearance="Transparent" Icon="{ui:SymbolIcon ClosedCaption24}" Content="Make captions" ToolTip="Recognise the speech on this PC and save it as an SRT beside the video; exports keep the captions" IsEnabled="False" Margin="0,0,4,0" Click="Captions_Click" />
                 <ui:Button x:Name="SaveFrameButton" Appearance="Transparent" Icon="{ui:SymbolIcon ImageEdit24}" Content="Edit this frame" ToolTip="Open the frame on screen in the image editor (Ctrl+E)" IsEnabled="False" Click="SaveFrame_Click" />
             </StackPanel>
         </DockPanel>

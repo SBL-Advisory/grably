@@ -42,7 +42,8 @@ public enum RecordingState
 public sealed class RecordingController(
     ScreenshotService screenshots, SettingsStore settings, AppPaths paths, HotkeyController hotkeys, GlobalHotkeyService globalHotkeys,
     TrayIconController tray, LibraryService library, Trim.TrimService trims, UserNotifications notifications, StreamKeyStore streamKeys,
-    YouTubeAccount youTube, AppSources apps, Capture.CaptureFileNames fileNames, ILogger<RecordingController> logger)
+    YouTubeAccount youTube, AppSources apps, Capture.CaptureFileNames fileNames, Captions.CaptionService captions,
+    ILogger<RecordingController> logger)
 {
     private static readonly Core.Hotkeys.HotkeyGesture Escape = Core.Hotkeys.HotkeyGesture.Parse("Esc");
 
@@ -679,6 +680,7 @@ public sealed class RecordingController(
         DeleteSession(folder);
         logger.LogInformation("Recording saved ({Duration}, {Width}x{Height})", duration, session.Width, session.Height);
         notifications.Show($"Recording saved as {Path.GetFileName(file)}");
+        captions.RecordingSaved(file);
         return file;
     }
 

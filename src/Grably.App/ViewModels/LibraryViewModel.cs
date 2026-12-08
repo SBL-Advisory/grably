@@ -754,6 +754,8 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>Saves the sound of the recordings among <paramref name="items"/> as M4A files (the Library's menu).</summary>
     public Task SaveSoundAsync(IReadOnlyCollection<LibraryItemViewModel> items) => _actions.SaveSoundAsync(items.Select(i => i.Item).ToList());
 
+    public void MakeCaptions(IReadOnlyCollection<LibraryItemViewModel> items) => _actions.MakeCaptions(items.Select(i => i.Item).ToList());
+
     /// <summary>Combine images is offered when the selection holds two or more screenshots still on disk.</summary>
     public static bool CanCombine(IEnumerable<LibraryItemViewModel> items) => items.Count(i => i.Item.Kind == LibraryItemKind.Screenshot && !i.IsMissing) >= 2;
 

@@ -55,6 +55,9 @@ public sealed record LibraryItem
 
     /// <summary>The link the last upload gave, shown as a badge and copied again from the menu.</summary>
     public string? ShareUrl { get; init; }
+
+    /// <summary>What was said in a recording, from its captions, for search. Never logged.</summary>
+    public string? Transcript { get; init; }
 }
 
 /// <summary>What the library lists by.</summary>

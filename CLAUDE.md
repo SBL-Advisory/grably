@@ -32,6 +32,7 @@ grably-dev export --sample --keep 1-3,5-8.5 [--format gif|m4a] [--height 720]   
 grably-dev library [--kind k] [--app name|none] [--sort name] [--asc] | library apps # the library as the Library window filters and sorts it
 grably-dev windows | app-icons                                                     # each window's app as a capture names it; save and check every app's icon
 grably-dev step-test                                                               # a picture at each click in a test window of its own, Undo, and the guide's markers
+grably-dev transcribe --selftest | transcribe <video> [--language xx]               # captions: a spoken test sentence comes back as an SRT (downloads the speech model once)
 grably-dev window-test | recovery-test | ocr --selftest                            # a window resized, minimised and closed; a killed recording saved; OCR in five looks
 grably-dev qr --selftest | qr <image>                                              # QR codes read in seven looks (scaled, turned, dark, small, two); or the codes in an image
 grably-dev devices [--hold-camera [--camera <name>]]                               # every real microphone and camera opens and delivers; a camera held by another process still works

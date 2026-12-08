@@ -284,6 +284,28 @@
                     </StackPanel>
                 </ui:CardControl>
 
+                <!-- Captions -->
+                <TextBlock Style="{StaticResource Section}" Text="Captions" />
+                <ui:CardControl Icon="{ui:SymbolIcon ClosedCaption24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Speech model" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Text="{Binding CaptionStatus}" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:Button Content="Stop" Margin="0,0,8,0" Command="{Binding StopCaptionsCommand}" Visibility="{Binding IsMakingCaptions, Converter={StaticResource Visible}}" />
+                        <ui:Button Content="Remove" Margin="0,0,8,0" ToolTip="Delete the downloaded speech model" Command="{Binding RemoveCaptionModelCommand}" Visibility="{Binding CanRemoveCaptionModel, Converter={StaticResource Visible}}" />
+                        <ComboBox MinWidth="240" DisplayMemberPath="Label" SelectedValuePath="Value" ItemsSource="{Binding CaptionModels}" SelectedValue="{Binding CaptionModel}" AutomationProperties.Name="Speech model" />
+                    </StackPanel>
+                </ui:CardControl>
+                <ui:CardControl Header="Language spoken in recordings" Icon="{ui:SymbolIcon LocalLanguage24}">
+                    <ComboBox Style="{StaticResource Choice}" ItemsSource="{Binding CaptionLanguages}" SelectedValue="{Binding Draft.Recording.CaptionLanguage}" AutomationProperties.Name="Language spoken in recordings" />
+                </ui:CardControl>
+                <ui:CardControl Header="Make captions for every new recording" Icon="{ui:SymbolIcon Subtitles24}">
+                    <ui:ToggleSwitch IsChecked="{Binding Draft.Recording.CaptionNewRecordings}" AutomationProperties.Name="Make captions for every new recording" />
+                </ui:CardControl>
+
                 <!-- Live streaming -->
                 <TextBlock Style="{StaticResource Section}" Text="Live streaming" />
                 <ui:CardControl Icon="{ui:SymbolIcon Live24}" Visibility="{Binding IsYouTubeAvailable, Converter={StaticResource Visible}}">

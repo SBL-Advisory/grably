@@ -51,7 +51,7 @@ The 1.1 plan (the Daylight redesign and 14 features chosen on 2026-12-07) is in 
 - [x] F9 Combine images
 - [x] F10 Step capture
 - [x] F11 Draw while recording
-- [ ] F12 Captions and transcript
+- [x] F12 Captions and transcript
 - [ ] Release 1.1.0
 
 Decisions made while building 1.1:

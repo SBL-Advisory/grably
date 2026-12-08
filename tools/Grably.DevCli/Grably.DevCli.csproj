@@ -18,6 +18,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The transcribe command runs speech recognition (the packages' native files are copied only where referenced). -->
+    <PackageReference Include="Whisper.net.Runtime" />
+    <PackageReference Include="Whisper.net.Runtime.NoAvx" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- UseWPF drops System.IO from the implicit usings. -->
     <Using Include="System.IO" />
   </ItemGroup>

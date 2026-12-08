@@ -55,6 +55,7 @@ internal static class ServiceRegistration
         services.AddSingleton<Recording.YouTubeTokenStore>();
         services.AddSingleton<Recording.YouTubeAccount>();
         services.AddSingleton<Trim.TrimService>();
+        services.AddSingleton<Captions.CaptionService>();
 
         // Windows and view models
         services.AddTransient<LibraryWindow>();

@@ -15,6 +15,9 @@ public sealed record MediaInfo(TimeSpan Duration, int Width, int Height, double 
 
     /// <summary>The length of one frame.</summary>
     public TimeSpan FrameLength => TimeSpan.FromSeconds(1 / Math.Max(1, FrameRate));
+
+    /// <summary>How many sound tracks (a recording can have system sound and the microphone apart).</summary>
+    public int AudioTracks { get; init; }
 }
 
 /// <summary>Reading videos for the trim editor: their details, single exact frames, and the timeline pictures.</summary>
@@ -44,10 +47,11 @@ public static class VideoTools
             var root = JsonDocument.Parse(json).RootElement;
             var streams = root.GetProperty("streams").EnumerateArray().ToList();
             var duration = TimeSpan.FromSeconds(double.Parse(root.GetProperty("format").GetProperty("duration").GetString()!, CultureInfo.InvariantCulture));
-            var hasAudio = streams.Any(s => s.GetProperty("codec_type").GetString() == "audio");
+            var audioTracks = streams.Count(s => s.GetProperty("codec_type").GetString() == "audio");
+            var hasAudio = audioTracks > 0;
             if (streams.FirstOrDefault(s => s.GetProperty("codec_type").GetString() == "video") is not { ValueKind: JsonValueKind.Object } video)
             {
-                return hasAudio ? new MediaInfo(duration, 0, 0, 30, HasAudio: true) // a sound file (an M4A export)
+                return hasAudio ? new MediaInfo(duration, 0, 0, 30, HasAudio: true) { AudioTracks = audioTracks } // a sound file (an M4A export)
                     : throw new InvalidDataException("The file has neither a picture nor sound.");
             }
 
@@ -55,7 +59,7 @@ public static class VideoTools
             var fps = rate.Length == 2 && double.TryParse(rate[1], CultureInfo.InvariantCulture, out var d) && d > 0
                 ? double.Parse(rate[0], CultureInfo.InvariantCulture) / d
                 : 30;
-            return new MediaInfo(duration, video.GetProperty("width").GetInt32(), video.GetProperty("height").GetInt32(), fps, hasAudio);
+            return new MediaInfo(duration, video.GetProperty("width").GetInt32(), video.GetProperty("height").GetInt32(), fps, hasAudio) { AudioTracks = audioTracks };
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {
@@ -89,6 +93,57 @@ public static class VideoTools
     public static async Task<bool> WaveformAsync(string ffmpeg, string video, int width, int height, string output, CancellationToken cancellationToken = default) =>
         (await FfmpegProcess.RunAsync(ffmpeg, FfmpegArguments.Waveform(video, width, height, output), TimeSpan.FromMinutes(2), cancellationToken)).ExitCode == 0
         && File.Exists(output);
+
+    /// <summary>
+    /// The sound of <paramref name="video"/> for speech recognition: 16 kHz mono float samples, every track mixed.
+    /// Empty when the video has no sound. At most <paramref name="longest"/> of sound is read.
+    /// </summary>
+    /// <exception cref="InvalidDataException">ffmpeg could not read the sound, or there is more than <paramref name="longest"/>.</exception>
+    public static async Task<ReadOnlyMemory<float>> SpeechSamplesAsync(
+        string ffmpeg, string video, MediaInfo info, TimeSpan longest, CancellationToken cancellationToken = default)
+    {
+        if (info.AudioTracks == 0)
+        {
+            return ReadOnlyMemory<float>.Empty;
+        }
+
+        const int Rate = 16_000;
+        var limit = (long)(longest.TotalSeconds * Rate * sizeof(float)); // bytes; 4 hours is about 0.9 GB, well inside an int
+
+        using var process = FfmpegProcess.Start(ffmpeg, FfmpegArguments.SpeechSamples(video, info.AudioTracks), withInput: false, withOutput: true);
+        using var killOnCancel = cancellationToken.Register(process.Kill);
+
+        // Straight into one array sized from the length (an hour is about 230 MB of samples), handed on as a slice of
+        // it: no second copy. Grown by half when the probed length was short.
+        var samples = new float[(int)Math.Clamp((info.Duration.TotalSeconds + 1) * Rate, Rate, limit / sizeof(float))];
+        var count = 0L; // bytes
+        var chunk = new byte[1 << 16];
+        int read;
+        while ((read = await process.Output.ReadAsync(chunk, cancellationToken)) > 0)
+        {
+            if (count + read > limit)
+            {
+                process.Kill();
+                throw new InvalidDataException($"Captions can be made for recordings up to {longest.TotalHours:0} hours long.");
+            }
+
+            if (count + read > (long)samples.Length * sizeof(float))
+            {
+                Array.Resize(ref samples, (int)Math.Min(limit / sizeof(float), samples.Length + Math.Max(samples.Length / 2, Rate * 60)));
+            }
+
+            Buffer.BlockCopy(chunk, 0, samples, (int)count, read);
+            count += read;
+        }
+
+        var finished = await process.WaitAsync(TimeSpan.FromMinutes(10), cancellationToken);
+        if (!finished || process.ExitCode != 0)
+        {
+            throw new InvalidDataException($"The sound could not be read: {process.Errors.Trim()}");
+        }
+
+        return samples.AsMemory(0, (int)(count / sizeof(float)));
+    }
 
     private static void Kill(Process process)
     {

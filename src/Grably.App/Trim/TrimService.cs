@@ -22,7 +22,7 @@ namespace Grably.App.Trim;
 /// </summary>
 public sealed class TrimService(
     SettingsStore settings, AppPaths paths, LibraryService library, EditorService editors, UserNotifications notifications,
-    ILogger<TrimService> logger)
+    Captions.CaptionService captions, ILogger<TrimService> logger)
 {
     private readonly List<TrimWindow> _open = [];
     private EncoderProbe? _probe;
@@ -208,6 +208,12 @@ public sealed class TrimService(
     }
 
     internal void Notify(string message) => notifications.Show(message);
+
+    /// <summary>Captions are made for the video (the trim window's Captions button).</summary>
+    internal void MakeCaptions(string video) => captions.Make([video]);
+
+    /// <summary>An exported video gets the source's captions, trimmed like it; true when it had some.</summary>
+    internal bool WriteTrimmedCaptions(string video, EditList edits, string export) => captions.WriteTrimmed(video, edits, export);
 
     /// <summary>A frame of <paramref name="video"/> opens in the image editor, remembering the app the video shows.</summary>
     internal void EditFrame(BitmapSource frame, string video) => editors.OpenImage(frame, library.SourceOf(video));

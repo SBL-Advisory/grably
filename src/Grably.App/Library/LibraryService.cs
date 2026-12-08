@@ -277,6 +277,18 @@ public sealed class LibraryService(AppPaths paths, ILogger<LibraryService> logge
         return item with { ShareUrl = url };
     });
 
+    /// <summary>Keeps what was said in <paramref name="filePath"/> for search, if the file is in the library.</summary>
+    public LibraryItem? SetTranscript(string filePath, string? text) => Guarded("keep a transcript", () =>
+    {
+        if (Repository.FindByFile(filePath) is not { } item)
+        {
+            return null;
+        }
+
+        Repository.SetTranscript(item.Id, text);
+        return item with { Transcript = text };
+    });
+
     /// <summary>Forgets the items (their files are handled by the caller) and deletes their thumbnails.</summary>
     public void Remove(IEnumerable<LibraryItem> items) => Guarded("remove items", () =>
     {
