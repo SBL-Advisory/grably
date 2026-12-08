@@ -108,6 +108,11 @@ These scripts click and type, so nobody may use the PC while they run. See [test
   - close the browser tab instead of signing in, then Go live again: a new sign-in opens and works
   - Settings > Live streaming: "Signed in as <channel>"; Sign out, then the account's [third-party access](https://myaccount.google.com/connections) no longer lists Grably; switch "How to go live" to the stream key: the key and server cards show and the stream key path works as before
   - a build without the client (no `build/youtube-oauth.props`): Settings shows only the stream key, as in 1.0.5
+- [ ] **Daylight look** (#59, #61):
+  - the Library, Settings, the editor and the trim editor at 100 % and 150 % scaling, in light, dark and Windows' high contrast themes
+  - the Library's sort and tile size popup opens and closes cleanly, and Sort by works inside it; Ctrl+K and Ctrl+F go to the search, Esc clears it
+  - the dock's scrolling capture and Copy text hide the Library before they start
+  - the recording bars, the scrolling capture panel and the corner preview have rounded corners with no dark square behind them, and stay out of recordings (`grably-dev exclusion-test`)
 - [ ] **Streaming real screen content** (#36): the bitrate stays near the quality's rate with a busy screen (a video playing). The test pattern is too simple to fill it: about 25 kb/s of the 3000 asked for.
 
 ## 3. Hardware this machine lacks
