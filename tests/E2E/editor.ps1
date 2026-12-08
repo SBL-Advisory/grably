@@ -34,7 +34,8 @@ try {
     Check $editor.Visible 'the capture opens the editor'
     $redBefore = Get-RedCount $capture.FullName
 
-    # Draw an arrow across the middle of the image (the canvas sits below the toolbars), then save.
+    # Draw an arrow across the image, then save. The canvas sits between the tool rail and the wider inspector, so
+    # its middle is a little left of the window's; the arrow around the window's middle is still on the picture.
     if ($editor.Line -notmatch 'at (-?\d+),(-?\d+) (\d+)x(\d+)') { throw 'Could not find the editor window.' }
     $ex = [int]$Matches[1]; $ey = [int]$Matches[2]; $ew = [int]$Matches[3]; $eh = [int]$Matches[4]
     $inside = & $DevCli monitors | Select-String 'work (-?\d+),(-?\d+) (\d+)x(\d+)' | Where-Object {
@@ -72,8 +73,7 @@ try {
     if ($project) {
         Start-Process $GrablyExe -ArgumentList "`"$($project.FullName)`"" -Wait
         Check (Test-WindowVisible $capture.Name 8 -Contains).Visible 'Grably.exe <project> reopens it in the running app'
-        Send-KeysTo 'Alt+F4' $named | Out-Null
-        Start-Sleep -Milliseconds 500
+        # No Alt+F4 here: the "Saved" toast can hold the foreground, and the app is stopped below anyway.
     }
 }
 finally {

@@ -108,20 +108,33 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
 
     public AnnotationEditor Editor => _editor;
 
-    /// <summary>Below this the tool and action bars wrap over each other and leave the picture a sliver.</summary>
+    /// <summary>A comfortable start for a small picture: room for the whole inspector beside it.</summary>
     private static readonly Size SmallestStart = new(1100, 720);
+
+    /// <summary>What the tool rail and inspector (width) and the title, action and status bars (height) take, with the canvas margin.</summary>
+    private static readonly Size Chrome = new(470, 240);
 
     /// <summary>
     /// The starting window size, in device-independent units on a monitor at <paramref name="scale"/>, that shows the
-    /// image at 100 % below the bars, and never so small that the bars crowd it out (WindowPlacement keeps it inside
-    /// the monitor).
+    /// image at 100 % between the rail and the inspector (WindowPlacement keeps it inside the monitor).
     /// </summary>
     public Size SizeForImage(double scale)
     {
         var output = _editor.Document.OutputArea; // with a frame, the picture and its background
         return new Size(
-            Math.Max(SmallestStart.Width, (output.Width / scale) + 120),
-            Math.Max(SmallestStart.Height, (output.Height / scale) + 330));
+            Math.Max(SmallestStart.Width, (output.Width / scale) + Chrome.Width),
+            Math.Max(SmallestStart.Height, (output.Height / scale) + Chrome.Height));
+    }
+
+    /// <summary>The More button opens its menu under itself on a plain click.</summary>
+    private void More_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button { ContextMenu: { } menu } button)
+        {
+            menu.PlacementTarget = button;
+            menu.Placement = PlacementMode.Bottom;
+            menu.IsOpen = true;
+        }
     }
 
     // ------------------------------------------------------------------------------------------------- tools
@@ -159,6 +172,12 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
         ResetCropButton.Visibility = _editor.Tool == EditorTool.Crop || _editor.Document.Crop is not null
             ? Visibility.Visible
             : Visibility.Collapsed;
+
+        // The inspector says whose settings it shows: the selected annotation's, or the tool's for what is drawn next.
+        // Select with nothing selected shows the style new arrows get, so it is not called "Select".
+        InspectorTitle.Text = _editor.Selected is not null ? "Selection"
+            : _editor.Tool == EditorTool.Select ? "Style"
+            : Tools.First(t => t.Tool == _editor.Tool).Name;
         UpdateZoomText();
         UpdateSizeText();
         if (IsInitialized && NewCaptureFrameButton is not null)
