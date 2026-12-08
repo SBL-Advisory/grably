@@ -35,6 +35,7 @@
             <StackPanel Margin="0,8,0,0" Orientation="Horizontal" HorizontalAlignment="Right">
                 <ui:Button Margin="0,0,6,0" Content="Copy" Icon="{ui:SymbolIcon Copy24}" Click="Copy_Click" />
                 <ui:Button Margin="0,0,6,0" Content="Folder" Icon="{ui:SymbolIcon FolderOpen24}" Click="Folder_Click" />
+                <ui:Button Margin="0,0,6,0" Icon="{ui:SymbolIcon Pin24}" ToolTip="Pin it on the screen where it was" AutomationProperties.Name="Pin" Click="Pin_Click" />
                 <ui:Button Appearance="Primary" Content="Edit" Icon="{ui:SymbolIcon Edit24}" Click="Edit_Click" />
             </StackPanel>
         </StackPanel>
