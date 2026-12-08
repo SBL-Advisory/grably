@@ -4,10 +4,12 @@ using System.Windows;
 using System.Windows.Media.Imaging;
 using Grably.App.Capture;
 using Grably.App.Editor;
+using Grably.App.Imaging;
 using Grably.App.Shell;
 using Grably.App.Trim;
 using Grably.Core;
 using Grably.Core.Annotations;
+using Grably.Core.Imaging;
 using Grably.Core.Library;
 using Grably.Core.Recording;
 using Grably.Platform.Shell;
@@ -74,6 +76,70 @@ public sealed class LibraryActions(
                 await trims.ExportSoundAsync(item.FilePath!);
             }
         }
+    }
+
+    private bool _combining;
+
+    /// <summary>
+    /// Joins the screenshots among <paramref name="items"/>, in the order given, into one picture and opens it in the
+    /// editor as a new, unsaved document. Needs at least two on disk; other kinds are skipped. One combine at a time.
+    /// </summary>
+    public async Task CombineAsync(IReadOnlyList<LibraryItem> items, CombineLayout layout)
+    {
+        if (_combining)
+        {
+            notifications.Show("Pictures are already being combined.");
+            return;
+        }
+
+        var pictures = items.Where(i => i.Kind == LibraryItemKind.Screenshot).ToList();
+        var files = pictures.Select(i => i.FilePath).OfType<string>().Where(File.Exists).ToList();
+        if (files.Count < 2)
+        {
+            notifications.Show(files.Count < pictures.Count
+                ? "Some of those pictures are no longer on disk. Choose two or more that are."
+                : "Choose two or more pictures to combine.");
+            return;
+        }
+
+        _combining = true;
+        notifications.Show($"Combining {files.Count} pictures...");
+        try
+        {
+            // Off the UI thread: the sizes come from the file headers, so a result that is too large is refused before
+            // anything is decoded; then one picture at a time is decoded and drawn, and the new document is encoded.
+            var options = new CombineOptions(layout);
+            var document = await Task.Run(() =>
+            {
+                var plan = ImageCombiner.Measure([.. files.Select(ReadSize)], options);
+                var image = ImageCombiner.Combine(plan, i => BitmapConversion.Decode(File.ReadAllBytes(files[i])).ToPixelBuffer(), options);
+                return editors.NewDocument(image);
+            });
+            logger.LogInformation("Combined {Count} pictures ({Layout}) into {Width} x {Height}", files.Count, layout, document.Original.Width, document.Original.Height);
+            editors.Open(document);
+        }
+        catch (ImageTooLargeException ex)
+        {
+            logger.LogInformation("Combining {Count} pictures was refused as too large", files.Count);
+            notifications.Show(ex.Message);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            logger.LogWarning(ex, "Could not combine {Count} pictures", files.Count);
+            notifications.Show($"Could not combine the pictures: {ex.Message}");
+        }
+        finally
+        {
+            _combining = false;
+        }
+    }
+
+    /// <summary>A picture's size from its header, without decoding its pixels.</summary>
+    private static Core.Geometry.PixelSize ReadSize(string path)
+    {
+        using var stream = File.OpenRead(path);
+        var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
+        return new(frame.PixelWidth, frame.PixelHeight);
     }
 
     public void CopyImage(LibraryItem item)

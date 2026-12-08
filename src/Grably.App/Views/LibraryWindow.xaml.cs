@@ -150,6 +150,25 @@ public partial class LibraryWindow : FluentWindow
         CopyImageItem.Visibility = Current?.IsSound == true ? Visibility.Collapsed : Visibility.Visible;
         PinItem.Visibility = Current?.Item.Kind == LibraryItemKind.Screenshot ? Visibility.Visible : Visibility.Collapsed;
         CopyLinkItem.Visibility = Current?.HasShareUrl == true ? Visibility.Visible : Visibility.Collapsed;
+        CombineItem.Visibility = LibraryViewModel.CanCombine(Selected) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void Combine_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string tag } || !Enum.TryParse<Core.Imaging.CombineLayout>(tag, out var layout))
+        {
+            return;
+        }
+
+        try
+        {
+            await _viewModel.CombineAsync(Selected, layout);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // An async void handler must never let an exception reach the dispatcher.
+            System.Windows.MessageBox.Show(this, $"The pictures could not be combined: {ex.Message}", "Grably", System.Windows.MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private async void Share_Click(object sender, RoutedEventArgs e)

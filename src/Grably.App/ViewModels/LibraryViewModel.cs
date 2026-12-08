@@ -752,6 +752,25 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>Saves the sound of the recordings among <paramref name="items"/> as M4A files (the Library's menu).</summary>
     public Task SaveSoundAsync(IReadOnlyCollection<LibraryItemViewModel> items) => _actions.SaveSoundAsync(items.Select(i => i.Item).ToList());
 
+    /// <summary>Combine images is offered when the selection holds two or more screenshots still on disk.</summary>
+    public static bool CanCombine(IEnumerable<LibraryItemViewModel> items) => items.Count(i => i.Item.Kind == LibraryItemKind.Screenshot && !i.IsMissing) >= 2;
+
+    /// <summary>Joins the screenshots among <paramref name="items"/> in the order the Library shows them, not the order they were clicked.</summary>
+    public Task CombineAsync(IReadOnlyCollection<LibraryItemViewModel> items, Core.Imaging.CombineLayout layout) =>
+        _actions.CombineAsync(InListOrder(Items, items).Select(i => i.Item).ToList(), layout);
+
+    /// <summary><paramref name="items"/> sorted as <paramref name="listed"/> shows them; any not listed go last.</summary>
+    public static IReadOnlyList<LibraryItemViewModel> InListOrder(IReadOnlyList<LibraryItemViewModel> listed, IEnumerable<LibraryItemViewModel> items)
+    {
+        var position = new Dictionary<LibraryItemViewModel, int>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < listed.Count; i++)
+        {
+            position.TryAdd(listed[i], i);
+        }
+
+        return [.. items.OrderBy(i => position.GetValueOrDefault(i, int.MaxValue))];
+    }
+
     public Task ShareAsync(IReadOnlyCollection<LibraryItemViewModel> items) => _actions.ShareAsync(items.Select(i => i.Item).ToList());
 
     public void CopyLink(LibraryItemViewModel? item)

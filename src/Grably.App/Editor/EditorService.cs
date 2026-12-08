@@ -171,19 +171,24 @@ public sealed class EditorService(
 
     /// <summary>Any picture (a frame from the trim editor, the clipboard) as a new, unsaved document.</summary>
     /// <param name="capturedFrom">The app the picture shows (a frame of a recording of it), kept on its library item.</param>
-    public EditorWindow OpenImage(BitmapSource bitmap, CaptureSource? capturedFrom = null)
+    public EditorWindow OpenImage(BitmapSource bitmap, CaptureSource? capturedFrom = null) => Open(NewDocument(bitmap.ToPixelBuffer(), capturedFrom));
+
+    /// <summary>
+    /// A new, unsaved document for <paramref name="image"/>. Safe on any thread, so a large picture can be encoded off
+    /// the UI thread and then shown with <see cref="Open(EditorDocumentSource)"/>.
+    /// </summary>
+    public EditorDocumentSource NewDocument(PixelBuffer image, CaptureSource? capturedFrom = null) => new()
     {
-        var image = bitmap.ToPixelBuffer();
-        return Show(new EditorDocumentSource
-        {
-            Original = image,
-            OriginalPng = EncodePng(image),
-            Document = AnnotationDocument.ForImage(image.Width, image.Height),
-            ImagePath = null,
-            ProjectPath = NewProjectPath(),
-            CapturedFrom = capturedFrom,
-        });
-    }
+        Original = image,
+        OriginalPng = EncodePng(image),
+        Document = AnnotationDocument.ForImage(image.Width, image.Height),
+        ImagePath = null,
+        ProjectPath = NewProjectPath(),
+        CapturedFrom = capturedFrom,
+    };
+
+    /// <summary>Shows a document made by <see cref="NewDocument"/>. Call on the UI thread.</summary>
+    public EditorWindow Open(EditorDocumentSource source) => Show(source);
 
     /// <summary>Writes the flattened image over the document's file and keeps the project in sync.</summary>
     public bool Save(EditorDocumentSource source, AnnotationDocument document)

@@ -550,6 +550,26 @@
                                     <ui:SymbolIcon Symbol="FolderOpen24" />
                                 </MenuItem.Icon>
                             </MenuItem>
+                            <MenuItem x:Name="CombineItem" Header="Combine images">
+                                <MenuItem.Icon>
+                                    <ui:SymbolIcon Symbol="LayoutRowTwo24" />
+                                </MenuItem.Icon>
+                                <MenuItem Header="Top to bottom" Tag="Vertical" Click="Combine_Click">
+                                    <MenuItem.Icon>
+                                        <ui:SymbolIcon Symbol="LayoutRowTwo24" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="Side by side" Tag="Horizontal" Click="Combine_Click">
+                                    <MenuItem.Icon>
+                                        <ui:SymbolIcon Symbol="LayoutColumnTwo24" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="Grid" Tag="Grid" Click="Combine_Click">
+                                    <MenuItem.Icon>
+                                        <ui:SymbolIcon Symbol="Grid24" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                            </MenuItem>
                             <MenuItem x:Name="SaveSoundItem" Header="Save sound only" Click="SaveSound_Click">
                                 <MenuItem.Icon>
                                     <ui:SymbolIcon Symbol="MusicNote224" />
