@@ -52,9 +52,11 @@ The 1.1 plan (the Daylight redesign and 14 features chosen on 2026-12-07) is in 
 - [x] F10 Step capture
 - [x] F11 Draw while recording
 - [x] F12 Captions and transcript
-- [ ] Release 1.1.0
+- [x] Release 1.1.0 - issue #86
 
 Decisions made while building 1.1:
+
+- **Release 1.1.0** (#86): the version and notes are prepared on the last stacked branch, but the `v1.1.0` tag is pushed only after the stack is merged into main, because the tag publishes the release to every installed copy. The README images are Library (light), editor (dark), Beautify (light) and trim (light); a Settings image was left out because the page is too tall to read at README size.
 
 - **Daylight** (D1) is a colour set plus shared styles, on top of WPF-UI rather than replacing it. `Theme/DaylightLight.xaml` and `Theme/DaylightDark.xaml` hold the same keys (`Dl*Brush`, the card and dock shadows); `ThemeController.ApplyDaylight` swaps them whenever the WPF-UI theme changes, and `Theme/Daylight.xaml` styles (chips, round icon buttons, the orange action, the dock, the search pill) read every colour with `DynamicResource`. Daylight windows set `WindowBackdropType="None"` and the ground brush, so the look is the same on every PC instead of following the wallpaper through Mica.
 - **Shadows** are drawn by a shape of their own behind the card or pill, never by an effect on the element holding text: WPF renders text under an effect without ClearType.
