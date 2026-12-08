@@ -19,6 +19,7 @@ public sealed class OverlaySurface : FrameworkElement
 {
     private const int LoupeCells = 15;    // source pixels across
     private const int LoupeCellSize = 8;  // screen pixels per source pixel
+    private const int PickCellSize = 12;  // larger while picking colours
     private const int LoupeOffset = 24;   // screen pixels from the pointer
 
     private static readonly Brush Dim = Frozen(new SolidColorBrush(Color.FromArgb(0x78, 0, 0, 0)));
@@ -75,11 +76,11 @@ public sealed class OverlaySurface : FrameworkElement
             : _selection.Phase is SelectionPhase.Pointing or SelectionPhase.Pressed ? _selection.HoverBounds : null;
 
         var visible = highlight is { } h ? h.Intersect(_monitor.Bounds) : PixelRect.Empty;
-        if (visible.IsEmpty)
+        if (DimsOutside && visible.IsEmpty)
         {
             dc.DrawRectangle(Dim, null, full);
         }
-        else
+        else if (DimsOutside)
         {
             var hole = ToLocal(visible);
             dc.DrawGeometry(Dim, null, new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(full), new RectangleGeometry(hole)));
@@ -106,7 +107,15 @@ public sealed class OverlaySurface : FrameworkElement
 
         if (_monitor.Bounds.Contains(_selection.Pointer) && _selection.Phase != SelectionPhase.Done)
         {
-            DrawCrosshair(dc, full, s);
+            if (_selection.Purpose == SelectionPurpose.Measure && _selection.Phase == SelectionPhase.Pointing)
+            {
+                DrawGuides(dc, s);
+            }
+            else
+            {
+                DrawCrosshair(dc, full, s);
+            }
+
             DrawLoupe(dc, s);
         }
     }
@@ -153,7 +162,7 @@ public sealed class OverlaySurface : FrameworkElement
 
     private void DrawSizeLabel(DrawingContext dc, PixelRect area, double s)
     {
-        var text = Text($"{area.Width} × {area.Height}", s);
+        var text = Text(_selection.Purpose == SelectionPurpose.Measure ? MeasureText(area.Width, area.Height, diagonal: true) : $"{area.Width} × {area.Height}", s);
         var r = ToLocal(area);
         var padding = new Size(6 / s, 3 / s);
         var box = new Size(text.Width + (2 * padding.Width), text.Height + (2 * padding.Height));
@@ -188,10 +197,49 @@ public sealed class OverlaySurface : FrameworkElement
         dc.DrawLine(pen, new Point(p.X, 0), new Point(p.X, full.Height));
     }
 
+    /// <summary>The ruler: lines from the pointer to the nearest edge in each direction, and the size between them.</summary>
+    private void DrawGuides(DrawingContext dc, double s)
+    {
+        var pointer = _selection.Pointer;
+        var spans = EdgeFinder.Find(_desktopImage, pointer.X - _desktop.X, pointer.Y - _desktop.Y);
+        var p = ToLocal(pointer);
+        var pen = new Pen(Mark, 1 / s);
+        var left = new Point(p.X - (spans.Left / s), p.Y);
+        var right = new Point(p.X + ((spans.Right + 1) / s), p.Y);
+        var top = new Point(p.X, p.Y - (spans.Up / s));
+        var bottom = new Point(p.X, p.Y + ((spans.Down + 1) / s));
+        dc.DrawLine(pen, left, right);
+        dc.DrawLine(pen, top, bottom);
+        var tick = 6 / s;
+        dc.DrawLine(pen, new Point(left.X, p.Y - tick), new Point(left.X, p.Y + tick));
+        dc.DrawLine(pen, new Point(right.X, p.Y - tick), new Point(right.X, p.Y + tick));
+        dc.DrawLine(pen, new Point(p.X - tick, top.Y), new Point(p.X + tick, top.Y));
+        dc.DrawLine(pen, new Point(p.X - tick, bottom.Y), new Point(p.X + tick, bottom.Y));
+
+        var text = Text(MeasureText(spans.Width, spans.Height, diagonal: false), s);
+        var padding = new Size(6 / s, 3 / s);
+        var box = new Size(text.Width + (2 * padding.Width), text.Height + (2 * padding.Height));
+        var at = new Point(p.X + (8 / s), p.Y - box.Height - (8 / s));
+        dc.DrawRoundedRectangle(LabelBackground, null, new Rect(at, box), 4 / s, 4 / s);
+        dc.DrawText(text, new Point(at.X + padding.Width, at.Y + padding.Height));
+    }
+
+    private static string MeasureText(int width, int height, bool diagonal) => diagonal
+        ? $"{width} × {height} px   diagonal {Math.Round(Math.Sqrt(((double)width * width) + ((double)height * height)))}"
+        : $"{width} × {height} px";
+
+    /// <summary>Dim outside the area: not while picking colours, nor while the ruler points (the screen shows as it is).</summary>
+    private bool DimsOutside => _selection.Purpose switch
+    {
+        SelectionPurpose.PickColour => false,
+        SelectionPurpose.Measure => _selection.HasSelection,
+        _ => true,
+    };
+
     private void DrawLoupe(DrawingContext dc, double s)
     {
         var pointer = _selection.Pointer;
-        var cell = LoupeCellSize / s;
+        var cell = (_selection.Purpose == SelectionPurpose.PickColour ? PickCellSize : LoupeCellSize) / s;
         var side = LoupeCells * cell;
         var info = Text($"{pointer.X}, {pointer.Y}   #{PixelAt(pointer):X6}", s);
         var infoHeight = info.Height + (8 / s);

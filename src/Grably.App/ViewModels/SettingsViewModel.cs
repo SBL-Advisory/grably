@@ -31,6 +31,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         (HotkeyAction.GoLive, "Go live on YouTube"),
         (HotkeyAction.RepeatLastArea, "Capture the last area again"),
         (HotkeyAction.CaptureFixedSize, "Capture your fixed size"),
+        (HotkeyAction.PickColour, "Pick a colour"),
+        (HotkeyAction.Measure, "Measure on the screen"),
     ];
 
     /// <summary>YouTube's help page on streaming with an encoder, which shows where the stream key is.</summary>
@@ -93,6 +95,13 @@ public sealed partial class SettingsViewModel : ObservableObject
         new(AfterCaptureAction.OpenEditor, "Open the editor"),
         new(AfterCaptureAction.ShowPreview, "Show a preview in the corner"),
         new(AfterCaptureAction.CopyAndSave, "Only copy and save"),
+    ];
+
+    public IReadOnlyList<Option<Core.Imaging.ColourFormat>> ColourFormats { get; } =
+    [
+        new(Core.Imaging.ColourFormat.Hex, "Hex (#1A2B3C)"),
+        new(Core.Imaging.ColourFormat.Rgb, "RGB (rgb(26, 43, 60))"),
+        new(Core.Imaging.ColourFormat.Hsl, "HSL (hsl(210, 40%, 17%))"),
     ];
 
     public IReadOnlyList<Option<ImageFormat>> Formats { get; } = [new(ImageFormat.Png, "PNG (sharp, larger)"), new(ImageFormat.Jpeg, "JPEG (smaller)")];

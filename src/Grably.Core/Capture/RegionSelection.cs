@@ -2,6 +2,19 @@ using Grably.Core.Geometry;
 
 namespace Grably.Core.Capture;
 
+/// <summary>What the overlay is for.</summary>
+public enum SelectionPurpose
+{
+    /// <summary>Pick an area to capture.</summary>
+    Capture,
+
+    /// <summary>Click to copy the colour under the pointer; nothing is captured.</summary>
+    PickColour,
+
+    /// <summary>Drag (or point) to measure in pixels; nothing is captured.</summary>
+    Measure,
+}
+
 public enum SelectionPhase
 {
     /// <summary>Nothing pressed: hovering highlights the window under the pointer.</summary>
@@ -46,6 +59,8 @@ public sealed class RegionSelection
     private PixelPoint _pressPoint;
     private PixelRect _pressSelection;
     private ResizeEdges _resizeEdges;
+    private readonly bool _adjustBeforeCapture;
+    private readonly List<PixelPoint> _picks = [];
 
     /// <param name="desktop">The virtual desktop; selections never leave it.</param>
     /// <param name="monitors">Monitors, for clicks where no window is under the pointer.</param>
@@ -56,7 +71,7 @@ public sealed class RegionSelection
         Desktop = desktop;
         _monitors = monitors;
         _windows = windowsTopToBottom;
-        AdjustBeforeCapture = adjustBeforeCapture;
+        _adjustBeforeCapture = adjustBeforeCapture;
     }
 
     public event EventHandler? Changed;
@@ -65,7 +80,17 @@ public sealed class RegionSelection
 
     public PixelRect Desktop { get; }
 
-    public bool AdjustBeforeCapture { get; }
+    /// <summary>Keep the area editable until Enter; always so when measuring, where the area is the answer.</summary>
+    public bool AdjustBeforeCapture => _adjustBeforeCapture || Purpose == SelectionPurpose.Measure;
+
+    /// <summary>What the overlay is for; capturing unless set.</summary>
+    public SelectionPurpose Purpose { get; init; }
+
+    /// <summary>Colour picking: every point clicked so far (Shift+click adds one and keeps going).</summary>
+    public IReadOnlyList<PixelPoint> Picks => _picks;
+
+    /// <summary>Hovering highlights windows and a click takes one: only when capturing an area of any size.</summary>
+    private bool SnapsToWindows => FixedSize is null && Purpose == SelectionPurpose.Capture;
 
     /// <summary>The instruction shown at the top of the overlay; each capture mode says what the area is for.</summary>
     public string Hint { get; init; } = "Click a window or drag to select an area. Esc cancels.";
@@ -120,9 +145,9 @@ public sealed class RegionSelection
         switch (Phase)
         {
             case SelectionPhase.Pointing:
-                HoverWindow = FixedSize is null ? WindowHitTest.WindowAt(_windows, Pointer) : null;
+                HoverWindow = SnapsToWindows ? WindowHitTest.WindowAt(_windows, Pointer) : null;
                 break;
-            case SelectionPhase.Pressed when FixedSize is null && Distance(_pressPoint, Pointer) >= DragThreshold:
+            case SelectionPhase.Pressed when FixedSize is null && Purpose != SelectionPurpose.PickColour && Distance(_pressPoint, Pointer) >= DragThreshold:
                 Phase = SelectionPhase.Dragging;
                 Selection = PixelRect.FromCorners(_pressPoint, Pointer);
                 HoverWindow = null;
@@ -170,7 +195,7 @@ public sealed class RegionSelection
 
             // Pressing outside the selection starts over.
             Selection = null;
-            HoverWindow = FixedSize is null ? WindowHitTest.WindowAt(_windows, Pointer) : null;
+            HoverWindow = SnapsToWindows ? WindowHitTest.WindowAt(_windows, Pointer) : null;
         }
 
         SourceWindow = null;
@@ -178,7 +203,8 @@ public sealed class RegionSelection
         OnChanged();
     }
 
-    public void Release(PixelPoint p)
+    /// <param name="keepGoing">Colour picking: keep the overlay open for more picks (Shift+click).</param>
+    public void Release(PixelPoint p, bool keepGoing = false)
     {
         if (Phase == SelectionPhase.Done)
         {
@@ -188,6 +214,23 @@ public sealed class RegionSelection
         MovePointer(p);
         switch (Phase)
         {
+            case SelectionPhase.Pressed when Purpose == SelectionPurpose.PickColour:
+                _picks.Add(Pointer);
+                if (keepGoing)
+                {
+                    Phase = SelectionPhase.Pointing;
+                    OnChanged();
+                }
+                else
+                {
+                    Complete(new PixelRect(Pointer.X, Pointer.Y, 1, 1));
+                }
+
+                break;
+            case SelectionPhase.Pressed when Purpose == SelectionPurpose.Measure:
+                Phase = SelectionPhase.Pointing; // a click measures nothing: the guides already show what is under it
+                OnChanged();
+                break;
             case SelectionPhase.Pressed:
                 // A click: take the fixed-size area or the window under the pointer, or the whole monitor when there
                 // is none. A fixed-size area is not a window pick, even over one: its app is found from its centre.

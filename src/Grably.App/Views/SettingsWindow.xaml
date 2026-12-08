@@ -132,6 +132,9 @@
                     <ui:TextBox x:Name="FixedSizeBox" Width="140" AutomationProperties.Name="Fixed capture size"
                                 Text="{Binding Draft.Screenshot.FixedSize, UpdateSourceTrigger=PropertyChanged}" />
                 </ui:CardControl>
+                <ui:CardControl Header="Copy picked colours as" Icon="{ui:SymbolIcon Eyedropper24}">
+                    <ComboBox Style="{StaticResource Choice}" ItemsSource="{Binding ColourFormats}" SelectedValue="{Binding Draft.Screenshot.ColourFormat}" />
+                </ui:CardControl>
 
                 <!-- Files -->
                 <TextBlock Style="{StaticResource Section}" Text="Files" />

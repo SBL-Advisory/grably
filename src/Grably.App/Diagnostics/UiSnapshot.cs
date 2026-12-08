@@ -33,7 +33,7 @@ internal static class UiSnapshot
 {
     private const string Known =
         "Library, LibraryShowcase, LibraryList, LibrarySmall, LibraryLarge, LibraryFiltered, LibraryEmpty, Settings, SettingsConflict, SettingsYouTube, Editor, Trim, PreRecord, PreRecordUnavailable, "
-        + "PreLive, PreLiveYouTube, RecordingBar, LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust, OverlayFixedSize";
+        + "PreLive, PreLiveYouTube, RecordingBar, LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust, OverlayFixedSize, OverlayPickColour, OverlayMeasure, OverlayMeasureArea";
 
     /// <summary>Tall enough for the whole Settings page in one image.</summary>
     private const double SettingsHeight = 3450;
@@ -101,6 +101,9 @@ internal static class UiSnapshot
                 "overlaydrag" => RenderOverlay(OverlayScenario.Drag),
                 "overlayadjust" => RenderOverlay(OverlayScenario.Adjust),
                 "overlayfixedsize" => RenderOverlay(OverlayScenario.FixedSize),
+                "overlaypickcolour" => RenderOverlay(OverlayScenario.PickColour),
+                "overlaymeasure" => RenderOverlay(OverlayScenario.Measure),
+                "overlaymeasurearea" => RenderOverlay(OverlayScenario.MeasureArea),
                 "editor" => RenderWindow(SampleEditor(services)),
                 "trim" => RenderWindow(SampleTrim(services, scratch, logger)),
                 _ => throw new ArgumentException($"Unknown window '{request.Window}'. Known: {Known}."),
@@ -182,6 +185,9 @@ internal static class UiSnapshot
         Drag,
         Adjust,
         FixedSize,
+        PickColour,
+        Measure,
+        MeasureArea,
     }
 
     /// <summary>The overlay over a synthetic 1280x800 desktop with one fake window, in a scripted state.</summary>
@@ -194,13 +200,37 @@ internal static class UiSnapshot
         var selection = new RegionSelection(desktop, [monitor], [window], adjustBeforeCapture: scenario == OverlayScenario.Adjust)
         {
             FixedSize = scenario == OverlayScenario.FixedSize ? new PixelSize(480, 270) : null,
-            Hint = scenario == OverlayScenario.FixedSize ? "Move the 480 × 270 area and click to capture. Esc cancels." : "Click a window or drag to select an area. Esc cancels.",
+            Purpose = scenario switch
+            {
+                OverlayScenario.PickColour => SelectionPurpose.PickColour,
+                OverlayScenario.Measure or OverlayScenario.MeasureArea => SelectionPurpose.Measure,
+                _ => SelectionPurpose.Capture,
+            },
+            Hint = scenario switch
+            {
+                OverlayScenario.FixedSize => "Move the 480 × 270 area and click to capture. Esc cancels.",
+                OverlayScenario.PickColour => Capture.ScreenToolsService.PickHint,
+                OverlayScenario.Measure or OverlayScenario.MeasureArea => Capture.ScreenToolsService.MeasureHint,
+                _ => "Click a window or drag to select an area. Esc cancels.",
+            },
         };
 
         switch (scenario)
         {
             case OverlayScenario.Hover:
                 selection.MovePointer(new PixelPoint(420, 300));
+                break;
+            case OverlayScenario.PickColour:
+                selection.MovePointer(new PixelPoint(300, 135)); // on the sample window's title bar edge
+                break;
+            case OverlayScenario.Measure:
+                selection.MovePointer(new PixelPoint(420, 300)); // inside the sample window: the guides reach its text lines
+                break;
+            case OverlayScenario.MeasureArea:
+                selection.Press(new PixelPoint(160, 120));
+                selection.MovePointer(new PixelPoint(799, 539));
+                selection.Release(new PixelPoint(799, 539));
+                selection.MovePointer(new PixelPoint(900, 650));
                 break;
             case OverlayScenario.FixedSize:
                 selection.MovePointer(new PixelPoint(1150, 420)); // near the right edge: the area stays on screen

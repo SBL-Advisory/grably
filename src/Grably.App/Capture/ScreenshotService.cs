@@ -81,6 +81,26 @@ public sealed class ScreenshotService(
         return new PickedArea(image.Crop(area.Offset(-desktop.X, -desktop.Y)), area, selection.SourceWindow, capturedAt, selection.ClickedWindow);
     }
 
+    /// <summary>
+    /// Freezes the screen and runs the overlay for something other than a capture (picking colours, measuring).
+    /// Call it inside <see cref="RunExclusiveAsync"/>. The selection tells what the user did; the image is the frozen
+    /// desktop, whose pixel (0,0) is <c>Desktop</c>'s top-left.
+    /// </summary>
+    public async Task<(RegionSelection Selection, Grably.Core.Imaging.PixelBuffer Image, PixelRect Desktop)> RunOverlayAsync(
+        SelectionPurpose purpose, string hint)
+    {
+        var desktop = MonitorService.VirtualScreen;
+        var monitors = MonitorService.GetMonitors();
+        var image = ScreenGrabber.Grab(desktop);
+        var selection = new RegionSelection(desktop, monitors, WindowEnumerator.GetVisibleWindows(), adjustBeforeCapture: false)
+        {
+            Purpose = purpose,
+            Hint = hint,
+        };
+        await RegionOverlay.RunAsync(selection, image, monitors, hotkeys);
+        return (selection, image, desktop);
+    }
+
     /// <param name="kind">What to capture.</param>
     /// <param name="window">
     /// For <see cref="CaptureKind.Window"/>: the window to capture. Null means the current foreground window, which is

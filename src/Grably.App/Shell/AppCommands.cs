@@ -53,6 +53,12 @@ public sealed class AppCommands(
             case HotkeyAction.CaptureFixedSize:
                 CaptureFixedSize();
                 break;
+            case HotkeyAction.PickColour:
+                PickColour();
+                break;
+            case HotkeyAction.Measure:
+                Measure();
+                break;
             default:
                 logger.LogWarning("No command for hotkey action {Action}", action);
                 break;
@@ -132,6 +138,18 @@ public sealed class AppCommands(
     public void ScrollingCapture() => _ = services.GetRequiredService<ScrollingCaptureService>().CaptureAsync();
 
     public void CaptureText() => _ = services.GetRequiredService<Text.TextCaptureService>().CaptureAsync();
+
+    public void PickColour() => _ = services.GetRequiredService<ScreenToolsService>().PickColourAsync();
+
+    public void Measure() => _ = services.GetRequiredService<ScreenToolsService>().MeasureAsync();
+
+    /// <summary>A colour from the tray's Recent colours, copied again in the chosen format.</summary>
+    public void CopyRecentColour(int rgb) => services.GetRequiredService<ScreenToolsService>().CopyRecent(rgb);
+
+    /// <summary>The Library dock's colour picker and ruler: like <see cref="CaptureFromLibraryAsync(CaptureKind)"/>.</summary>
+    public Task PickColourFromLibraryAsync() => WithLibraryHiddenAsync(() => services.GetRequiredService<ScreenToolsService>().PickColourAsync());
+
+    public Task MeasureFromLibraryAsync() => WithLibraryHiddenAsync(() => services.GetRequiredService<ScreenToolsService>().MeasureAsync());
 
     public void ToggleRecording() => _ = services.GetRequiredService<Recording.RecordingController>().ToggleAsync();
 

@@ -45,6 +45,7 @@ public sealed class TrayIconController(
         UpdateImage();
         notifications.Requested += (_, message) => Notify(message);
         updates.Changed += OnUpdateReady;
+        settings.Saved += OnSettingsSaved;
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
 
         if (!TryCreate())
@@ -120,6 +121,7 @@ public sealed class TrayIconController(
         _retry?.Stop();
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         updates.Changed -= OnUpdateReady;
+        settings.Saved -= OnSettingsSaved;
         _icon?.Dispose();
         _icon = null;
         _currentImage?.Dispose();
@@ -133,6 +135,15 @@ public sealed class TrayIconController(
             _icon.ContextMenu = BuildMenu();
         }
     }
+
+    /// <summary>Hotkeys, the fixed size and the recent colours shown in the menu can change with any save.</summary>
+    private void OnSettingsSaved(object? sender, AppSettings saved) => Application.Current?.Dispatcher.BeginInvoke(() =>
+    {
+        if (_icon is not null)
+        {
+            _icon.ContextMenu = BuildMenu();
+        }
+    });
 
     private void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
     {
@@ -175,6 +186,14 @@ public sealed class TrayIconController(
         menu.Items.Add(FixedSizeMenu(hotkeys));
         menu.Items.Add(DelayMenu());
         menu.Items.Add(new Separator());
+        menu.Items.Add(Item("Pick a colour", SymbolRegular.Eyedropper24, commands.PickColour, hotkeys, HotkeyAction.PickColour));
+        menu.Items.Add(Item("Measure", SymbolRegular.Ruler24, commands.Measure, hotkeys, HotkeyAction.Measure));
+        if (RecentColoursMenu() is { } recent)
+        {
+            menu.Items.Add(recent);
+        }
+
+        menu.Items.Add(new Separator());
         menu.Items.Add(Item("Record screen", SymbolRegular.Record24, commands.ToggleRecording, hotkeys, HotkeyAction.ToggleRecording));
         menu.Items.Add(Item("Go live on YouTube", SymbolRegular.Live24, commands.GoLive, hotkeys, HotkeyAction.GoLive));
         menu.Items.Add(new Separator());
@@ -199,6 +218,43 @@ public sealed class TrayIconController(
         }
 
         menu.Items.Add(Item(CaptureAreas.Describe(own), SymbolRegular.ResizeLarge24, () => commands.CaptureFixedSize(own), hotkeys, HotkeyAction.CaptureFixedSize));
+        return menu;
+    }
+
+    /// <summary>The colours picked lately, each with a swatch; a click copies it again. Null before the first pick.</summary>
+    private MenuItem? RecentColoursMenu()
+    {
+        var recent = settings.Current.Capture.RecentColours;
+        if (recent.Count == 0)
+        {
+            return null;
+        }
+
+        var menu = new MenuItem { Header = "Recent colours", Icon = new SymbolIcon { Symbol = SymbolRegular.Color24 } };
+        foreach (var hex in recent)
+        {
+            if (!Core.Imaging.ColourFormats.TryParseHex(hex, out var rgb))
+            {
+                continue;
+            }
+
+            var item = new MenuItem
+            {
+                Header = Core.Imaging.ColourFormats.Format(rgb, settings.Current.Screenshot.ColourFormat),
+                Icon = new System.Windows.Shapes.Rectangle
+                {
+                    Width = 14,
+                    Height = 14,
+                    RadiusX = 3,
+                    RadiusY = 3,
+                    Stroke = System.Windows.Media.Brushes.Gray,
+                    Fill = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb)),
+                },
+            };
+            item.Click += (_, _) => commands.CopyRecentColour(rgb);
+            menu.Items.Add(item);
+        }
+
         return menu;
     }
 

@@ -45,6 +45,8 @@ public sealed class AppSettings
         [HotkeyAction.GoLive] = HotkeyGesture.None, // not set by default: going live by accident would be public
         [HotkeyAction.RepeatLastArea] = HotkeyGesture.None,
         [HotkeyAction.CaptureFixedSize] = HotkeyGesture.None,
+        [HotkeyAction.PickColour] = HotkeyGesture.None,
+        [HotkeyAction.Measure] = HotkeyGesture.None,
     };
 
     /// <summary>
@@ -119,6 +121,7 @@ public sealed class AppSettings
         Editor.ToolStyles ??= [];
         Library ??= new LibrarySettings();
         Capture ??= new CaptureStateSettings();
+        Capture.RecentColours = Imaging.ColourFormats.Clean(Capture.RecentColours);
         Hotkeys ??= [];
         foreach (var (action, gesture) in DefaultHotkeys())
         {
@@ -163,6 +166,9 @@ public sealed class CaptureStateSettings
 
     /// <summary>The monitor layout <see cref="LastArea"/> was picked on (<see cref="Grably.Core.Capture.CaptureAreas.LayoutKey"/>).</summary>
     public string? LastLayout { get; set; }
+
+    /// <summary>The last colours picked, newest first, as "#RRGGBB".</summary>
+    public List<string> RecentColours { get; set; } = [];
 }
 
 public sealed class LibrarySettings
@@ -218,6 +224,9 @@ public sealed class ScreenshotSettings
 
     /// <summary>The user's own size for fixed-size captures ("800x600"), offered after the built-in sizes.</summary>
     public string FixedSize { get; set; } = DefaultFixedSize;
+
+    /// <summary>How the colour picker writes a colour it copies.</summary>
+    public Imaging.ColourFormat ColourFormat { get; set; } = Imaging.ColourFormat.Hex;
 
     /// <summary>
     /// After dragging a region, keep it adjustable (handles, arrow keys) until Enter or a double-click,
