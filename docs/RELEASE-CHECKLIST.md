@@ -114,7 +114,7 @@ These scripts click and type, so nobody may use the PC while they run. See [test
   - the Library's sort and tile size popup opens and closes cleanly, and Sort by works inside it; Ctrl+K and Ctrl+F go to the search, Esc clears it
   - the dock's scrolling capture and Copy text hide the Library before they start
 - [ ] **Capture quick wins** (#62):
-  - "Capture after a delay" from the tray and the dock: the countdown shows on the monitor under the pointer, Esc cancels it, an open menu is still open in the capture
+  - "Capture after a delay" from the tray and the dock: the overlay opens at once; after the area is picked the countdown shows on that area's monitor, Esc cancels it, and a menu opened during the countdown is in the capture
   - "Repeat last area" takes the same pixels again with no overlay; after unplugging a monitor it asks for a new area
   - a fixed size near each screen edge stays whole; the saved PNG is exactly that size at 100 % and 150 % scaling
 - [ ] **Colour picker and ruler** (#64):

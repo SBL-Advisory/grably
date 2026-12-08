@@ -106,7 +106,10 @@ public sealed class ScreenshotService(
     /// For <see cref="CaptureKind.Window"/>: the window to capture. Null means the current foreground window, which is
     /// right for hotkeys but not for the tray menu (it takes the foreground itself).
     /// </param>
-    /// <param name="delaySeconds">Count down this long first; null uses the delay from Settings.</param>
+    /// <param name="delaySeconds">
+    /// Count down this long before the picture is taken; null uses the delay from Settings. A region is picked first
+    /// and the countdown runs after, so what is opened meanwhile (a menu, a hover) is in the picture.
+    /// </param>
     /// <param name="fixedSize">For <see cref="CaptureKind.Region"/>: the pointer carries an area of this size.</param>
     /// <param name="repeatLastArea">
     /// For <see cref="CaptureKind.Region"/>: take the area picked last time without the overlay; when there is none
@@ -126,7 +129,7 @@ public sealed class ScreenshotService(
         {
             var options = settings.Current.Screenshot;
             var delay = Math.Clamp(delaySeconds ?? options.DelaySeconds, 0, 60);
-            if (delay > 0 && !await CountdownAsync(delay))
+            if (delay > 0 && kind != CaptureKind.Region && !await CountdownAsync(delay, null))
             {
                 logger.LogInformation("{Kind} capture cancelled during the countdown", kind);
                 return;
@@ -184,9 +187,10 @@ public sealed class ScreenshotService(
                     var selection = new RegionSelection(desktop, monitors, windows, options.AdjustBeforeCapture)
                     {
                         FixedSize = fixedSize,
-                        Hint = fixedSize is { } size
+                        Hint = (fixedSize is { } size
                             ? $"Move the {CaptureAreas.Describe(size)} area and click to capture. Esc cancels."
-                            : "Click a window or drag to select an area. Esc cancels.",
+                            : "Click a window or drag to select an area. Esc cancels.")
+                            + (delay > 0 ? $" The picture is taken {delay} seconds after." : ""),
                     };
                     area = await RegionOverlay.RunAsync(selection, image, monitors, hotkeys);
                     source = selection.SourceWindow;
@@ -204,6 +208,19 @@ public sealed class ScreenshotService(
                 return;
             }
 
+            if (kind == CaptureKind.Region && delay > 0)
+            {
+                // Picked on the frozen screen; now wait, then take the screen as it is at the end of the countdown.
+                if (!await CountdownAsync(delay, target))
+                {
+                    logger.LogInformation("{Kind} capture cancelled during the countdown", kind);
+                    return;
+                }
+
+                image = ScreenGrabber.Grab(desktop, options.IncludeCursor);
+                capturedAt = DateTime.Now;
+            }
+
             var cropped = image.Crop(target.Offset(-desktop.X, -desktop.Y));
             delivery.Deliver(new CaptureResult(cropped, target, kind, apps.Describe(source), capturedAt));
         }
@@ -218,12 +235,15 @@ public sealed class ScreenshotService(
         }
     }
 
-    /// <summary>Counts down over the monitor under the pointer; false when Esc cancelled it.</summary>
-    private async Task<bool> CountdownAsync(int seconds)
+    /// <summary>
+    /// Counts down over the monitor holding the middle of <paramref name="area"/>, or the one under the pointer; false
+    /// when Esc cancelled it. The countdown is excluded from captures.
+    /// </summary>
+    private async Task<bool> CountdownAsync(int seconds, PixelRect? area)
     {
-        var pointer = ScreenPointer.Position();
+        var point = area?.Center ?? ScreenPointer.Position();
         var monitors = MonitorService.GetMonitors();
-        var monitor = monitors.FirstOrDefault(m => m.Bounds.Contains(pointer)) ?? monitors.FirstOrDefault(m => m.IsPrimary) ?? monitors[0];
+        var monitor = monitors.FirstOrDefault(m => m.Bounds.Contains(point)) ?? monitors.FirstOrDefault(m => m.IsPrimary) ?? monitors[0];
         using var cancel = new CancellationTokenSource();
         using var escape = hotkeys.RegisterTemporary(Escape, cancel.Cancel);
         return await new Recording.CountdownWindow(monitor.WorkArea).RunAsync(seconds, cancel.Token);

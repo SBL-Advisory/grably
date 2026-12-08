@@ -131,7 +131,13 @@
                 <ui:CardControl Header="Include the mouse pointer" Icon="{ui:SymbolIcon Cursor24}">
                     <ui:ToggleSwitch IsChecked="{Binding Draft.Screenshot.IncludeCursor}" />
                 </ui:CardControl>
-                <ui:CardControl Header="Wait before capturing" Icon="{ui:SymbolIcon Timer24}">
+                <ui:CardControl Icon="{ui:SymbolIcon Timer24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Wait before capturing" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="For an area, you pick it first; the countdown starts after." TextWrapping="Wrap" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
                     <ComboBox Style="{StaticResource Choice}" ItemsSource="{Binding Delays}" SelectedValue="{Binding Draft.Screenshot.DelaySeconds}" />
                 </ui:CardControl>
                 <ui:CardControl Icon="{ui:SymbolIcon ResizeLarge24}">

@@ -1,4 +1,5 @@
-# Screenshot capture end to end: full screen, window, region (across monitors), clipboard, and every way to cancel.
+# Screenshot capture end to end: full screen, window, region (across monitors), clipboard, every way to cancel, and a
+# delayed region capture (pick the area first, then the countdown, then the picture).
 param([switch]$Keep)
 . "$PSScriptRoot\Common.ps1"
 
@@ -72,6 +73,33 @@ try {
     & $DevCli mouse drag '100,100' '163,147' --require-window 'Grably capture' | Out-Null
     $file = Wait-NewPng $shots $before
     Check ($file -and (Get-ImageSize $file.FullName) -eq '64x48') 'a capture after the cancels still works'
+
+    # With a delay: the overlay comes at once, the countdown only after the area is picked, then the picture.
+    Stop-Process -Id $app.Id -Force
+    $settingsFile = "$runHome\roaming\settings.json"
+    $json = Get-Content -Raw $settingsFile | ConvertFrom-Json
+    $json.screenshot | Add-Member -Force -NotePropertyName delaySeconds -NotePropertyValue 2
+    Set-Content -Encoding utf8 $settingsFile ($json | ConvertTo-Json -Depth 20)
+    $app = Start-Grably
+
+    $before = Get-PngCount $shots
+    & $DevCli send-keys 'Ctrl+Alt+Shift+F18' | Out-Null
+    Check (Test-WindowVisible 'Grably capture' 1.5).Visible 'with a delay the overlay still opens at once'
+    Check (-not (Test-WindowVisible 'Grably countdown').Visible) 'no countdown before the area is picked'
+    & $DevCli mouse drag '120,110' '319,259' --require-window 'Grably capture' | Out-Null
+    Check (Test-WindowVisible 'Grably countdown' 1.5).Visible 'the countdown starts after the area is picked'
+    Check ((Get-PngCount $shots) -eq $before) 'nothing is saved during the countdown'
+    $file = Wait-NewPng $shots $before 6
+    Check ($file -and (Get-ImageSize $file.FullName) -eq '200x150') "after the countdown the picked area is saved ($(if ($file) { Get-ImageSize $file.FullName } else { 'none' }))"
+
+    $before = Get-PngCount $shots
+    & $DevCli send-keys 'Ctrl+Alt+Shift+F18' | Out-Null
+    & $DevCli wait-window 'Grably capture' 5 | Out-Null
+    & $DevCli mouse drag '120,110' '319,259' --require-window 'Grably capture' | Out-Null
+    & $DevCli wait-window 'Grably countdown' 2 | Out-Null
+    & $DevCli send-keys 'Esc' | Out-Null
+    Start-Sleep -Seconds 3
+    Check ((Get-PngCount $shots) -eq $before) 'Esc during the countdown saves nothing'
 }
 finally {
     Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue

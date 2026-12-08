@@ -12,15 +12,15 @@ namespace Grably.App.Shell;
 /// <summary>Applies the light/dark theme from settings (or Windows) and the SBL colours (see assets/brand/README.md).</summary>
 public sealed class ThemeController(SettingsStore settings)
 {
-    /// <summary>SBL navy, the UI accent: buttons, toggles, selection. The dark theme uses lighter shades of it.</summary>
+    /// <summary>SBL navy, the UI accent in the light theme: buttons, toggles, selection. The dark theme uses a steel blue.</summary>
     public static readonly Color Accent = Rgb(BrandColors.Navy);
 
     // WPF-UI's four accent shades: SystemAccentColor, then Primary, Secondary and Tertiary. Buttons and toggles fill
     // with Primary in the light theme and Secondary in the dark one, links use Secondary, and text on the accent turns
-    // dark when Secondary is bright. So the light theme fills with SBL navy itself (white text), and the dark theme
-    // with a light navy (black text; links 6.8:1 on #202020).
+    // dark when Secondary is bright. So the light theme fills with SBL navy itself (white text), and the dark theme,
+    // on its charcoal gray, with a light steel blue (dark text; links 5.1:1 on the #3B3E45 ground).
     private static readonly Color[] LightAccents = [Accent, Accent, Rgb(0x1D3371), Rgb(0x172A5E)];
-    private static readonly Color[] DarkAccents = [Accent, Rgb(BrandColors.NavyMid), Rgb(0x8FA6E8), Rgb(0xB7C6F2)];
+    private static readonly Color[] DarkAccents = [Rgb(0x4A78C2), Rgb(0x4A78C2), Rgb(0x8AB4F8), Rgb(0xA8C7FA)];
 
     /// <summary>SBL orange, for marks drawn over screenshots and video: outlines, handles, the trim selection.</summary>
     public static readonly Color Mark = Rgb(BrandColors.Orange);
