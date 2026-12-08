@@ -20,7 +20,7 @@ namespace Grably.App.Shell;
 /// </summary>
 public sealed class TrayIconController(
     AppCommands commands, SettingsStore settings, UserNotifications notifications, UpdateService updates, Capture.PinService pins,
-    Sharing.ShareService sharing, ILogger<TrayIconController> logger)
+    Sharing.ShareService sharing, Recording.YouTubeAccount youTube, Recording.StreamKeyStore streamKeys, ILogger<TrayIconController> logger)
     : IDisposable
 {
     private static readonly TimeSpan FastRetry = TimeSpan.FromSeconds(2);
@@ -49,6 +49,7 @@ public sealed class TrayIconController(
         settings.Saved += OnSettingsSaved;
         pins.Changed += OnMenuStateChanged;
         sharing.Changed += OnMenuStateChanged;
+        youTube.Changed += OnMenuStateChanged; // Go live shows only once going live is ready
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
 
         if (!TryCreate())
@@ -128,6 +129,7 @@ public sealed class TrayIconController(
         settings.Saved -= OnSettingsSaved;
         pins.Changed -= OnMenuStateChanged;
         sharing.Changed -= OnMenuStateChanged;
+        youTube.Changed -= OnMenuStateChanged;
         _icon?.Dispose();
         _icon = null;
         _currentImage?.Dispose();
@@ -221,7 +223,11 @@ public sealed class TrayIconController(
 
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Record screen", SymbolRegular.Record24, commands.ToggleRecording, hotkeys, HotkeyAction.ToggleRecording));
-        menu.Items.Add(Item("Go live on YouTube", SymbolRegular.Live24, commands.GoLive, hotkeys, HotkeyAction.GoLive));
+        if (youTube.IsReadyToGoLive(settings.Current.Streaming, streamKeys))
+        {
+            menu.Items.Add(Item("Go live on YouTube", SymbolRegular.Live24, commands.GoLive, hotkeys, HotkeyAction.GoLive));
+        }
+
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Open library", SymbolRegular.Library24, commands.OpenLibrary));
         menu.Items.Add(Item("Settings", SymbolRegular.Settings24, commands.OpenSettings));

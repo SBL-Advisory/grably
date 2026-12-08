@@ -401,6 +401,12 @@ internal static class UiSnapshot
         var paths = new AppPaths(
             Path.Combine(folder, "roaming"), Path.Combine(folder, "local"), Path.Combine(folder, "Pictures"), Path.Combine(folder, "Videos"));
         var library = new LibraryService(paths, services.GetRequiredService<ILogger<LibraryService>>());
+        if (view == Core.Settings.LibraryView.Grid && size == Core.Settings.LibraryTileSize.Medium && showcase && app is null)
+        {
+            // The README's Library shows the Go live button, which only shows once going live is ready.
+            services.GetRequiredService<Recording.YouTubeAccount>().ShowSignedInForSnapshot("Grably Studio");
+        }
+
         if (withItems)
         {
             (string Title, string App, string? AppName, double HoursAgo, int Width, int Height, bool Editable, bool Missing)[] samples =

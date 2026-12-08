@@ -108,6 +108,7 @@ These scripts click and type, so nobody may use the PC while they run. See [test
   - close the browser tab instead of signing in, then Go live again: a new sign-in opens and works
   - Settings > Live streaming: "Signed in as <channel>"; Sign out, then the account's [third-party access](https://myaccount.google.com/connections) no longer lists Grably; switch "How to go live" to the stream key: the key and server cards show and the stream key path works as before
   - a build without the client (no `build/youtube-oauth.props`): Settings shows only the stream key, as in 1.0.5
+- [ ] **Dock tools and Go live** (#88): the dock's Pick a colour and Measure copy a colour and a size; with YouTube chosen and signed out, neither the dock nor the tray offers Go live; sign in from Settings and both show it without restarting; sign out and it goes; with the stream key method, it shows only once a key is saved.
 - [ ] **Release 1.1.0** (#86): after the stack is merged, push the tag `v1.1.0` on main; once the release workflow has published it, give it its notes with `gh release edit v1.1.0 --notes-file docs/release-notes/1.1.0.md`. Update a 1.0.11 install from it: the Library opens with its items, transcripts and share links work, and the README images match the app.
 - [ ] **Daylight look** (#59, #61):
   - the Library, Settings, the editor and the trim editor at 100 % and 150 % scaling, in light, dark and Windows' high contrast themes

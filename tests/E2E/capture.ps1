@@ -1,5 +1,5 @@
-# Screenshot capture end to end: full screen, window, region (across monitors), clipboard, every way to cancel, and a
-# delayed region capture (pick the area first, then the countdown, then the picture).
+# Screenshot capture end to end: full screen, window, region (across monitors), clipboard, every way to cancel, the
+# colour picker and the ruler, and a delayed region capture (pick the area first, then the countdown, then the picture).
 param([switch]$Keep)
 . "$PSScriptRoot\Common.ps1"
 
@@ -7,7 +7,9 @@ $runHome = New-GrablyHome 'capture' @'
 { "hotkeys": {
     "captureRegion": "Ctrl+Alt+Shift+F18",
     "captureActiveWindow": "Ctrl+Alt+Shift+F19",
-    "captureFullScreen": "Ctrl+Alt+Shift+F17" },
+    "captureFullScreen": "Ctrl+Alt+Shift+F17",
+    "pickColour": "Ctrl+Alt+Shift+F16",
+    "measure": "Ctrl+Alt+Shift+F15" },
   "screenshot": { "afterCapture": "copyAndSave" } }
 '@
 $shots = "$runHome\Pictures\Grably"
@@ -73,6 +75,33 @@ try {
     & $DevCli mouse drag '100,100' '163,147' --require-window 'Grably capture' | Out-Null
     $file = Wait-NewPng $shots $before
     Check ($file -and (Get-ImageSize $file.FullName) -eq '64x48') 'a capture after the cancels still works'
+
+    # The colour picker: a click copies the colour under it (hex by default) and closes the overlay; nothing is saved.
+    $before = Get-PngCount $shots
+    [System.Windows.Forms.Clipboard]::SetText('nothing yet')
+    & $DevCli send-keys 'Ctrl+Alt+Shift+F16' | Out-Null
+    & $DevCli wait-window 'Grably capture' 5 | Out-Null
+    Start-Sleep -Milliseconds 300
+    & $DevCli mouse click '300,300' --require-window 'Grably capture' | Out-Null
+    Start-Sleep -Seconds 1
+    $picked = [System.Windows.Forms.Clipboard]::GetText()
+    Check ($picked -match '^#[0-9A-F]{6}$') "Pick a colour copies the colour under the click (got '$picked')"
+    Check (-not (Test-WindowVisible 'Grably capture').Visible) 'Pick a colour closes after the click'
+    Check ((Get-PngCount $shots) -eq $before) 'Pick a colour saves nothing'
+
+    # The ruler: drag an area, Enter copies its size.
+    [System.Windows.Forms.Clipboard]::SetText('nothing yet')
+    & $DevCli send-keys 'Ctrl+Alt+Shift+F15' | Out-Null
+    & $DevCli wait-window 'Grably capture' 5 | Out-Null
+    Start-Sleep -Milliseconds 300
+    & $DevCli mouse drag '300,300' '499,399' --require-window 'Grably capture' | Out-Null
+    Start-Sleep -Milliseconds 300
+    Send-KeysTo 'Enter' 'Grably capture' | Out-Null
+    Start-Sleep -Seconds 1
+    $measured = [System.Windows.Forms.Clipboard]::GetText()
+    Check ($measured -match '^200 \D+ 100$') "Measure copies the dragged size (got '$measured')"
+    Check (-not (Test-WindowVisible 'Grably capture').Visible) 'Measure closes after Enter'
+    Check ((Get-PngCount $shots) -eq $before) 'Measure saves nothing'
 
     # With a delay: the overlay comes at once, the countdown only after the area is picked, then the picture.
     Stop-Process -Id $app.Id -Force
