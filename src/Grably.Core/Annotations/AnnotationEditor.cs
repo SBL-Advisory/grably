@@ -437,6 +437,27 @@ public sealed class AnnotationEditor
         OnChanged();
     }
 
+    /// <summary>
+    /// Removes the items with the given ids that still exist and adds <paramref name="add"/> on top, as one undo step;
+    /// later calls with the same <paramref name="mergeKey"/> join that step (Smart redact and its kind switches).
+    /// </summary>
+    public void ReplaceItems(IReadOnlyCollection<string> removeIds, IReadOnlyList<AnnotationItem> add, string mergeKey)
+    {
+        FinishTextEdit();
+        foreach (var item in Document.Items.Where(i => removeIds.Contains(i.Id)).ToList())
+        {
+            Remove(item);
+        }
+
+        foreach (var item in add)
+        {
+            Document.Items.Add(item);
+        }
+
+        Commit(mergeKey);
+        OnChanged();
+    }
+
     public void Nudge(double dx, double dy)
     {
         if (Selected is { } item)
@@ -575,16 +596,21 @@ public sealed class AnnotationEditor
         OnChanged();
     }
 
+    /// <summary>Raised after Undo or Redo replaced the document.</summary>
+    public event EventHandler? HistoryMoved;
+
     public void Undo()
     {
         FinishTextEdit();
         Load(History.Undo());
+        HistoryMoved?.Invoke(this, EventArgs.Empty);
     }
 
     public void Redo()
     {
         FinishTextEdit();
         Load(History.Redo());
+        HistoryMoved?.Invoke(this, EventArgs.Empty);
     }
 
     public void ResetCrop()

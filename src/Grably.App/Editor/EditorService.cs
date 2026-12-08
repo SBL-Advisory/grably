@@ -245,6 +245,35 @@ public sealed class EditorService(
         return area == new PixelRect(0, 0, original.Width, original.Height) ? original : original.Crop(area);
     }
 
+    /// <summary>
+    /// Smart redact: reads the text of the original inside the crop and finds personal details, with boxes in image
+    /// pixels. Null when Windows has no OCR language. Only the number found is logged, never the text.
+    /// </summary>
+    /// <returns>The finds, and whether some text could not be checked in time; null without OCR.</returns>
+    public async Task<(IReadOnlyList<Core.Text.SensitiveMatch> Found, bool Incomplete)?> FindSensitiveAsync(
+        EditorDocumentSource source, AnnotationDocument document, CancellationToken cancellationToken)
+    {
+        var ocr = services.GetRequiredService<Platform.Text.OcrService>();
+        if (!ocr.IsAvailable)
+        {
+            return null;
+        }
+
+        var area = document.ViewArea;
+        var image = TextSource(source.Original, document);
+        var outcome = await Task.Run(() => ocr.RecognizeAsync(image, cancellationToken), cancellationToken);
+        var found = await Task.Run(() => (Core.Text.SensitiveTextFinder.Find(outcome.Lines, out var incomplete), incomplete), cancellationToken);
+        logger.LogInformation(
+            "Smart redact found {Count} item(s) in {Lines} line(s){Incomplete}", found.Item1.Count, outcome.Lines.Count, found.incomplete ? ", some not fully checked" : string.Empty);
+        return ([.. found.Item1.Select(m => m with { Box = m.Box.Offset(area.X, area.Y) })], found.incomplete);
+    }
+
+    public void ReportSmartRedactFailure(Exception ex)
+    {
+        logger.LogError(ex, "Smart redact failed");
+        notifications.Show($"Smart redact could not read the picture: {ex.Message}");
+    }
+
     /// <summary>Uploads the edited image (as PNG, without saving it) and copies its link.</summary>
     public Task ShareImageAsync(EditorDocumentSource source, AnnotationDocument document, string name) =>
         services.GetRequiredService<Sharing.ShareService>().ShareImageAsync(AnnotationRenderer.Flatten(document, source.Original), name);

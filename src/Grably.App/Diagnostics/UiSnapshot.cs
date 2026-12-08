@@ -32,7 +32,7 @@ namespace Grably.App.Diagnostics;
 internal static class UiSnapshot
 {
     private const string Known =
-        "Library, LibraryShowcase, LibraryList, LibrarySmall, LibraryLarge, LibraryFiltered, LibraryEmpty, Settings, SettingsConflict, SettingsYouTube, Editor, EditorBeautify, Trim, PreRecord, PreRecordUnavailable, "
+        "Library, LibraryShowcase, LibraryList, LibrarySmall, LibraryLarge, LibraryFiltered, LibraryEmpty, Settings, SettingsConflict, SettingsYouTube, Editor, EditorBeautify, EditorSmartRedact, Trim, PreRecord, PreRecordUnavailable, "
         + "PreLive, PreLiveYouTube, RecordingBar, LiveBar, LiveBarReconnecting, OverlayHover, OverlayDrag, OverlayAdjust, OverlayFixedSize, OverlayPickColour, OverlayMeasure, OverlayMeasureArea, Pin";
 
     /// <summary>Tall enough for the whole Settings page in one image.</summary>
@@ -106,6 +106,7 @@ internal static class UiSnapshot
                 "overlaymeasurearea" => RenderOverlay(OverlayScenario.MeasureArea),
                 "editor" => RenderWindow(SampleEditor(services)),
                 "editorbeautify" => RenderWindow(SampleEditor(services, beautify: true)),
+                "editorsmartredact" => RenderWindow(SampleEditor(services, smartRedact: true)),
                 "pin" => RenderWindow(SamplePin()),
                 "trim" => RenderWindow(SampleTrim(services, scratch, logger)),
                 _ => throw new ArgumentException($"Unknown window '{request.Window}'. Known: {Known}."),
@@ -310,7 +311,8 @@ internal static class UiSnapshot
     }
 
     /// <param name="beautify">With a frame and watermark, a spotlight, a lens and stamps, and the Beautify panel open.</param>
-    private static EditorWindow SampleEditor(IServiceProvider services, bool beautify = false)
+    /// <param name="smartRedact">With the Smart redact bar open over three made-up finds (OCR is not run).</param>
+    private static EditorWindow SampleEditor(IServiceProvider services, bool beautify = false, bool smartRedact = false)
     {
         var area = new PixelRect(0, 0, 960, 600);
         var image = SyntheticDesktop(area, new PixelRect(80, 60, 640, 420));
@@ -355,6 +357,19 @@ internal static class UiSnapshot
         if (beautify && window.DataContext is EditorViewModel model)
         {
             model.ShowBeautify = true;
+        }
+
+        if (smartRedact && window.DataContext is EditorViewModel redact)
+        {
+            redact.StartSmartRedact(
+            [
+                new(Core.Text.SensitiveKind.Email, new RectD(120, 372, 210, 14)),
+                new(Core.Text.SensitiveKind.Email, new RectD(120, 412, 180, 14)),
+                new(Core.Text.SensitiveKind.Phone, new RectD(430, 412, 150, 14)),
+                new(Core.Text.SensitiveKind.CardNumber, new RectD(120, 452, 260, 14)),
+            ]);
+            window.Editor.Select(null);
+            window.Editor.History.MarkSaved(); // so closing the snapshot does not ask to save
         }
 
         return window;

@@ -90,12 +90,19 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
             _canvas.Focus();
         };
         Closing += OnClosing;
-        Closed += (_, _) => RememberToolStyles();
+        Closed += (_, _) =>
+        {
+            _closing.Cancel();
+            RememberToolStyles();
+        };
 
         UpdateNewCaptureFrameButton();
         OnEditorChanged();
         UpdateTitle();
     }
+
+    /// <summary>Cancelled when the window closes, so work it started (Smart redact's OCR) stops.</summary>
+    private readonly CancellationTokenSource _closing = new();
 
     public EditorDocumentSource Source => _source;
 
@@ -670,6 +677,47 @@ public partial class EditorWindow : FluentWindow, IUnsavedWork
     private void Copy_Click(object sender, RoutedEventArgs e) => _service.CopyImage(_source, _editor.Document);
 
     private void CopyText_Click(object sender, RoutedEventArgs e) => CopyText();
+
+    /// <summary>Reads the text in the picture and hides the personal details it finds (see <see cref="EditorViewModel.StartSmartRedact"/>).</summary>
+    private async void SmartRedact_Click(object sender, RoutedEventArgs e)
+    {
+        SmartRedactButton.IsEnabled = false;
+        var oldCursor = Cursor;
+        Cursor = Cursors.Wait;
+        try
+        {
+            var found = await _service.FindSensitiveAsync(_source, _editor.Document, _closing.Token);
+            if (_closing.IsCancellationRequested)
+            {
+                return; // the window closed while the text was read
+            }
+
+            if (found is not { } result)
+            {
+                _viewModel.EndSmartRedact();
+                System.Windows.MessageBox.Show(
+                    this, new Platform.Text.OcrUnavailableException().Message, "Smart redact", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            _viewModel.StartSmartRedact(result.Found, result.Incomplete);
+        }
+        catch (OperationCanceledException) when (_closing.IsCancellationRequested)
+        {
+            // closed while reading: nothing to show
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _service.ReportSmartRedactFailure(ex);
+        }
+        finally
+        {
+            Cursor = oldCursor;
+            SmartRedactButton.IsEnabled = true;
+        }
+    }
+
+    private void CloseSmartRedact_Click(object sender, RoutedEventArgs e) => _viewModel.EndSmartRedact();
 
     private void Pin_Click(object sender, RoutedEventArgs e) => _service.PinImage(_source, _editor.Document);
 

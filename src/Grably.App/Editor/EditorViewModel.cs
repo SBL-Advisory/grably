@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Grably.Core.Annotations;
+using Grably.Core.Text;
 
 namespace Grably.App.Editor;
 
@@ -25,6 +26,7 @@ public sealed partial class EditorViewModel : ObservableObject
     {
         _editor = editor;
         _editor.Changed += (_, _) => Sync();
+        _editor.HistoryMoved += (_, _) => EndSmartRedact(); // the switches would no longer match the picture
         _editor.History.Changed += (_, _) => Sync();
         Sync();
     }
@@ -150,6 +152,138 @@ public sealed partial class EditorViewModel : ObservableObject
         }
     }
 
+    // ------------------------------------------------------------------------------------------------- smart redact
+
+    /// <summary>What Smart redact found, one switch per kind.</summary>
+    public ObservableCollection<SmartRedactKind> SmartRedactKinds { get; } = [];
+
+    [ObservableProperty]
+    public partial bool ShowSmartRedact { get; set; }
+
+    [ObservableProperty]
+    public partial string SmartRedactMessage { get; set; } = string.Empty;
+
+    /// <summary>0 pixelates (the default: blurred text can sometimes be read back), 1 blurs.</summary>
+    [ObservableProperty]
+    public partial int SmartRedactModeIndex { get; set; }
+
+    private IReadOnlyList<SensitiveMatch> _smartMatches = [];
+
+    /// <summary>The redaction made for each match (by its index), while it exists.</summary>
+    private readonly Dictionary<int, string> _smartItems = [];
+
+    /// <summary>Matches whose redaction the user deleted: false finds, never brought back by a switch.</summary>
+    private readonly HashSet<int> _smartDismissed = [];
+    private string _smartKey = string.Empty;
+
+    /// <summary>
+    /// Hides everything found as one undo step and opens the bar (replacing an earlier run's redactions). Switching a
+    /// kind off or changing how they are hidden changes these redactions within the same undo step, and leaves the
+    /// user's own changes to them alone. Undo or Redo closes the bar.
+    /// </summary>
+    /// <param name="incomplete">Some text could not be checked in time.</param>
+    public void StartSmartRedact(IReadOnlyList<SensitiveMatch> matches, bool incomplete = false)
+    {
+        var previous = _smartKey.Length > 0 ? _smartItems.Values.ToList() : [];
+        _smartMatches = matches;
+        _smartItems.Clear();
+        _smartDismissed.Clear();
+        _smartKey = $"smartredact:{Guid.NewGuid():N}";
+        foreach (var kind in SmartRedactKinds)
+        {
+            kind.PropertyChanged -= OnSmartRedactKindChanged;
+        }
+
+        SmartRedactKinds.Clear();
+        foreach (var group in matches.GroupBy(m => m.Kind).OrderBy(g => g.Key))
+        {
+            var kind = new SmartRedactKind(group.Key, group.Count());
+            kind.PropertyChanged += OnSmartRedactKindChanged;
+            SmartRedactKinds.Add(kind);
+        }
+
+        var check = incomplete ? " Some text took too long to check." : string.Empty;
+        SmartRedactMessage = matches.Count == 0
+            ? $"Nothing found. Smart redact can miss text, so check the picture yourself before sharing it.{check}"
+            : $"Smart redact can miss text: check the picture before sharing it.{check}";
+        ShowSmartRedact = true;
+        ApplySmartRedact(previous);
+    }
+
+    /// <summary>Closes the bar; the redactions stay as they are.</summary>
+    public void EndSmartRedact()
+    {
+        ShowSmartRedact = false;
+        _smartKey = string.Empty;
+    }
+
+    private void OnSmartRedactKindChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => ApplySmartRedact([]);
+
+    partial void OnSmartRedactModeIndexChanged(int value) => ApplySmartRedact([]);
+
+    private void ApplySmartRedact(IReadOnlyCollection<string> alsoRemove)
+    {
+        if (_smartKey.Length == 0)
+        {
+            return;
+        }
+
+        var on = SmartRedactKinds.Where(k => k.IsOn).Select(k => k.Kind).ToHashSet();
+        var mode = SmartRedactModeIndex == 1 ? RedactMode.Blur : RedactMode.Pixelate;
+        var remove = new List<string>(alsoRemove);
+        var add = new List<AnnotationItem>();
+        var changed = false;
+        for (var i = 0; i < _smartMatches.Count; i++)
+        {
+            var match = _smartMatches[i];
+            RedactItem? item = null;
+            if (_smartItems.TryGetValue(i, out var id))
+            {
+                item = _editor.Document.Find(id) as RedactItem;
+                if (item is null)
+                {
+                    // The user deleted it (a false find); a switch never brings it back.
+                    _smartDismissed.Add(i);
+                    _smartItems.Remove(i);
+                    continue;
+                }
+            }
+
+            var wanted = on.Contains(match.Kind) && !_smartDismissed.Contains(i);
+            if (wanted && item is null)
+            {
+                var created = new RedactItem
+                {
+                    Rect = match.Box.Inflate(3), // a little margin: OCR boxes hug the letters
+                    Mode = mode,
+                    Strength = StrengthFor(match.Box),
+                };
+                add.Add(created);
+                _smartItems[i] = created.Id;
+            }
+            else if (!wanted && item is not null)
+            {
+                remove.Add(item.Id);
+                _smartItems.Remove(i);
+            }
+            else if (wanted && item is not null && item.Mode != mode)
+            {
+                item.Mode = mode; // in place: a box the user moved or resized stays where they put it
+                changed = true;
+            }
+        }
+
+        if (add.Count > 0 || remove.Count > 0 || changed)
+        {
+            _editor.ReplaceItems(remove, add, _smartKey);
+        }
+    }
+
+    /// <summary>
+    /// Blocks (or blur) as large as the text is tall: smaller blocks over digits and addresses in a known font can be
+    /// worked back to the text.
+    /// </summary>
+    private static int StrengthFor(RectD box) => Math.Clamp((int)Math.Ceiling(box.Height + 6), 8, 40);
     // ------------------------------------------------------------------------------------------------- beautify
 
     public IReadOnlyList<FramePreset> FramePresets { get; } =
@@ -410,4 +544,22 @@ public sealed record FramePreset(string Name, FrameStyle Style)
         brush.Freeze();
         return brush;
     }
+}
+/// <summary>One kind of text Smart redact found, with how many, and whether it is hidden.</summary>
+public sealed partial class SmartRedactKind(SensitiveKind kind, int count) : ObservableObject
+{
+    public SensitiveKind Kind { get; } = kind;
+
+    public string Label { get; } = kind switch
+    {
+        SensitiveKind.Email => "Email addresses",
+        SensitiveKind.Phone => "Phone numbers",
+        SensitiveKind.CardNumber => "Card numbers",
+        SensitiveKind.Iban => "IBANs",
+        SensitiveKind.IpAddress => "IP addresses",
+        _ => "Keys and tokens",
+    } + $" ({count})";
+
+    [ObservableProperty]
+    public partial bool IsOn { get; set; } = true;
 }

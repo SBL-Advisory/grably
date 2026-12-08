@@ -37,7 +37,7 @@ internal static class Program
         ("library [--search text] [--kind screenshot|recording|gif|audio] [--app name|none] [--sort date|name|size|type|app|length] [--asc] [--expect-file f.png [--editable] [--expect-app name]]",
             "List the library (newest first unless sorted); with --expect-file, PASS if that file is in it (with its project, from that app)."),
         ("library apps [--kind k]", "List the apps items came from, with how many items each has (as the Library's sidebar does)."),
-        ("ocr <image> | --selftest [--out f.png]", "Read the text in an image with Windows OCR; --selftest renders known text (saved with --out) and checks it."),
+        ("ocr <image> | --selftest [--out f.png]", "Read the text in an image with Windows OCR; --selftest renders known text (saved with --out) and checks it, and that Smart redact finds and covers an email, card, phone and IP address."),
         ("qr <image> | --selftest [--out f.png]", "Read the QR codes in an image as Capture text does; --selftest draws codes in seven looks (scaled, turned, dark, small, two) and checks each."),
         ("stitch --synthetic [--out f.png] | <a.png b.png ...> --out f.png",
             "Stitch scrolling-capture frames; --synthetic checks a generated page is reproduced exactly."),

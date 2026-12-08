@@ -396,6 +396,21 @@ public class AnnotationEditorTests
     }
 
     [Fact]
+    public void Replacing_items_with_one_key_is_one_undo_step()
+    {
+        var editor = NewEditor();
+        var first = new[] { new RedactItem { Rect = new(1, 1, 10, 10) }, new RedactItem { Rect = new(20, 1, 10, 10) } };
+
+        editor.ReplaceItems([], first, "smart:1");
+        editor.ReplaceItems([first[1].Id], [], "smart:1"); // a kind switched off
+        Assert.Equal([first[0].Id], editor.Document.Items.Select(i => i.Id));
+
+        editor.Undo();
+        Assert.Empty(editor.Document.Items);
+        Assert.False(editor.History.CanUndo);
+    }
+
+    [Fact]
     public void A_clicked_stamp_fits_a_small_picture()
     {
         var editor = new AnnotationEditor(AnnotationDocument.ForImage(200, 100));

@@ -1,9 +1,17 @@
+using Grably.Core.Annotations;
+
 namespace Grably.Core.Text;
+
+/// <summary>A recognised word and its box in the original image's pixels.</summary>
+public sealed record OcrWord(string Text, RectD Box);
 
 /// <summary>A line of recognised text, with its vertical extent in the original image's pixels.</summary>
 public sealed record OcrLine(string Text, double Top, double Bottom)
 {
     public double Center => (Top + Bottom) / 2;
+
+    /// <summary>The line's words in reading order, with their boxes (empty when they are not known).</summary>
+    public IReadOnlyList<OcrWord> Words { get; init; } = [];
 }
 
 /// <summary>A horizontal strip of the image to recognise, and the part of it whose lines it owns (original pixels).</summary>

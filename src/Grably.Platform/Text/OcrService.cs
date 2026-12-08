@@ -5,6 +5,7 @@ using Grably.Core.Text;
 using Windows.Graphics.Imaging;
 using OcrEngine = Windows.Media.Ocr.OcrEngine;
 using OcrLine = Grably.Core.Text.OcrLine;
+using RectD = Grably.Core.Annotations.RectD;
 
 namespace Grably.Platform.Text;
 
@@ -115,12 +116,17 @@ public sealed class OcrService
         return new OcrOutcome(OcrLayout.Join(results), engine.RecognizerLanguage.DisplayName);
     }
 
-    /// <summary>The line with its position in the original image's pixels.</summary>
+    /// <summary>The line and its words with their positions in the original image's pixels.</summary>
     private static OcrLine ToLine(Windows.Media.Ocr.OcrLine line, int tileTop, double scale)
     {
         var words = line.Words;
         var top = words.Count == 0 ? 0 : words.Min(w => w.BoundingRect.Y);
         var bottom = words.Count == 0 ? 0 : words.Max(w => w.BoundingRect.Y + w.BoundingRect.Height);
-        return new OcrLine(line.Text, tileTop + (top / scale), tileTop + (bottom / scale));
+        return new OcrLine(line.Text, tileTop + (top / scale), tileTop + (bottom / scale))
+        {
+            Words = [.. words.Select(w => new OcrWord(
+                w.Text,
+                new RectD(w.BoundingRect.X / scale, tileTop + (w.BoundingRect.Y / scale), w.BoundingRect.Width / scale, w.BoundingRect.Height / scale)))],
+        };
     }
 }
